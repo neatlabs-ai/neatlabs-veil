@@ -1232,7 +1232,7 @@ class VeilMainWindow(QMainWindow):
             "&bull; JSON/CSV export</p>"
             "<hr>"
             "<p style='color:#00f0ff'><b>NEATLABS\u2122 &mdash; Intelligence Technology</b></p>"
-            "<p style='color:#888'>Service-Disabled Veteran-Owned Small Business (SDVOSB)</p>"
+            "<p style='color:#888'>Veteran-Owned Small Business (VOSB)</p>"
             "<p><a href='https://github.com/neatlabs-ai' style='color:#00aadd;'>github.com/neatlabs-ai</a></p>"
             "<br>"
             "<p style='color:#555'>Built with Python, PyQt6, Scapy, OpenAI, Canvas 3D</p>"
