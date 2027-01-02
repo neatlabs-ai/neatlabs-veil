@@ -1,5 +1,5 @@
 """
-VEIL 3.0 Cyberpunk Theme — PyQt6 Stylesheet
+VEIL Cyberpunk Theme — PyQt6 Stylesheet
 NEATLABS™ Intelligence Technology
 """
 
@@ -81,6 +81,9 @@ class Colors:
     BG_PANEL = "rgba(5, 8, 22, 0.92)"
     BG_DEEPER = "rgba(3, 3, 12, 0.95)"
     TEXT_DIM = "rgba(0, 240, 255, 0.45)"
+    # Solid versions: QColor cannot read the rgba() text used in style sheets
+    DIM_SOLID = "#4c8a96"
+    MID_SOLID = "#7fc6d2"
     TEXT_MID = "rgba(0, 240, 255, 0.7)"
     TEXT_BRIGHT = "rgba(0, 240, 255, 0.9)"
     BORDER = "rgba(0, 240, 255, 0.12)"

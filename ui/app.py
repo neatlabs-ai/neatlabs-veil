@@ -1,7 +1,6 @@
 """
-VEIL 3.0 — Network Traffic Exposer
-Full-featured cyberpunk network traffic visualization dashboard.
-Every connection. Every tracker. Every byte. Exposed.
+VEIL — Network Traffic Exposer
+Main window.
 
 NEATLABS™ Intelligence Technology
 Open Source — github.com/neatlabs-ai
@@ -13,7 +12,7 @@ import time
 import json
 import logging
 from datetime import datetime
-from collections import defaultdict
+from collections import deque
 from typing import List
 from functools import partial
 
@@ -24,10 +23,10 @@ from PyQt6.QtWidgets import (
     QStatusBar, QMenuBar, QMenu, QFileDialog, QMessageBox, QTextEdit,
     QProgressBar, QDockWidget, QGroupBox, QCheckBox,
     QListWidget, QListWidgetItem, QAbstractItemView, QToolBar, QSizePolicy,
-    QSpacerItem, QPlainTextEdit, QInputDialog, QSystemTrayIcon,
+    QSpacerItem, QPlainTextEdit, QScrollArea, QInputDialog, QSystemTrayIcon,
 )
 from PyQt6.QtCore import (
-    Qt, QTimer, QThread, pyqtSignal, QSize, QUrl, QDateTime,
+    Qt, QTimer, QThread, pyqtSignal, QSize, QUrl, QDateTime, QSettings,
 )
 from PyQt6.QtGui import (
     QColor, QFont, QIcon, QAction, QPalette, QPainter, QBrush, QPen,
@@ -56,7 +55,7 @@ from ui.widgets import (
 
 logger = logging.getLogger("veil.app")
 
-__version__ = "3.1.0"
+from core.version import __version__
 
 # ---------------------------------------------------------------------------
 # Helper Widgets
@@ -116,6 +115,11 @@ class LiveFeedWidget(QFrame):
         layout.addWidget(self.text_area)
         self._count = 0
 
+    def clear(self):
+        self._count = 0
+        self.text_area.clear()
+        self.header.set_count("0")
+
     def add_packet(self, conn: ConnectionInfo):
         self._count += 1
         ts = datetime.fromtimestamp(conn.timestamp).strftime("%H:%M:%S")
@@ -123,7 +127,7 @@ class LiveFeedWidget(QFrame):
             tag = "\U0001f534"
         elif conn.proto_display == "DNS":
             tag = "\U0001f7e3"
-        elif conn.proto_display in ("HTTPS", "TLS 1.3"):
+        elif conn.proto_display in ("HTTPS", "QUIC"):
             tag = "\U0001f7e2"
         else:
             tag = "\U0001f535"
@@ -133,6 +137,8 @@ class LiveFeedWidget(QFrame):
         line = f"{tag} [{ts}] {conn.app_name:<16} {conn.proto_display:<6} > {host}"
         if conn.is_tracker:
             line += f" !! {conn.tracker_name}"
+        elif conn.possible_tracker:
+            line += f" (name suggests {conn.possible_tracker})"
         self.text_area.appendPlainText(line)
         self.header.set_count(f"{self._count:,}")
 
@@ -159,6 +165,11 @@ class AlertsWidget(QFrame):
             "color: #ff3344; padding: 4px 8px;")
         layout.addWidget(self.text_area)
         self._count = 0
+
+    def clear(self):
+        self._count = 0
+        self.text_area.clear()
+        self.header.set_count("0")
 
     def add_alert(self, alert: dict):
         self._count += 1
@@ -189,7 +200,7 @@ from PyQt6.QtCore import QAbstractTableModel, QModelIndex
 
 class ConnModel(QAbstractTableModel):
     """High-performance table model for connection data."""
-    COLUMNS = ["Time", "App", "Protocol", "Destination", "Host",
+    COLUMNS = ["Time", "App", "Protocol", "Remote IP", "Host",
                "Port", "Bytes", "Dir", "Tracker", "Country", "Org"]
 
     def __init__(self, parent=None):
@@ -222,12 +233,12 @@ class ConnModel(QAbstractTableModel):
     def add_connection(self, conn):
         ts = datetime.fromtimestamp(conn.timestamp).strftime("%H:%M:%S")
         row_data = [
-            ts, conn.app_name, conn.proto_display, conn.dst_ip,
-            conn.dst_host or conn.dst_ip, str(conn.dst_port),
-            self._fmt(conn.length), conn.direction,
+            ts, conn.app_name, conn.proto_display, conn.remote_ip,
+            conn.dst_host, str(conn.remote_port),
+            self._fmt(conn.length) if conn.length else "—", conn.direction,
             conn.tracker_name if conn.is_tracker else "",
-            conn.geo.country_code if conn.geo else "",
-            conn.geo.org if conn.geo else "",
+            conn.geo.country_code if conn.geo and conn.geo.country_code != "??" else "",
+            conn.geo.org if conn.geo and conn.geo.org != "Unknown" else "",
         ]
         row_colors = [None] * len(self.COLUMNS)
         if conn.is_tracker:
@@ -247,6 +258,11 @@ class ConnModel(QAbstractTableModel):
         self._data.append(row_data)
         self._colors.append(row_colors)
         self.endInsertRows()
+
+    def add_many(self, conns):
+        """Add a batch in one go, which keeps the window responsive on busy links."""
+        for conn in conns:
+            self.add_connection(conn)
 
     @staticmethod
     def _fmt(b):
@@ -269,7 +285,7 @@ class ConnectionTable(QFrame):
         self.view.setAlternatingRowColors(True)
         self.view.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.view.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
-        self.view.setSortingEnabled(True)
+        self.view.setSortingEnabled(False)
         self.view.verticalHeader().setVisible(False)
         self.view.setShowGrid(False)
         self.view.horizontalHeader().setStretchLastSection(True)
@@ -279,8 +295,8 @@ class ConnectionTable(QFrame):
         self.view.verticalHeader().setDefaultSectionSize(26)
         layout.addWidget(self.view)
 
-    def add_connection(self, conn):
-        self.model.add_connection(conn)
+    def add_many(self, conns):
+        self.model.add_many(conns)
         self.view.scrollToBottom()
 
     def setRowCount(self, n):
@@ -323,8 +339,9 @@ class AppMonitorTable(QTableWidget):
             self.insertRow(row)
             for col, text in enumerate([
                 app.name, str(app.packet_count),
-                self._fmt(app.total_bytes_sent), self._fmt(app.total_bytes_recv),
-                str(app.tracker_hits), str(len(app.destinations))
+                self._fmt(app.total_bytes_sent) if app.total_bytes_sent else "—",
+                self._fmt(app.total_bytes_recv) if app.total_bytes_recv else "—",
+                str(len(app.trackers)), str(len(app.destinations))
             ]):
                 item = QTableWidgetItem(text)
                 if col == 4 and app.tracker_hits > 0:
@@ -353,7 +370,7 @@ class TrackerPanel(QFrame):
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(0)
-        self.header = PanelHeader("Active Trackers Detected")
+        self.header = PanelHeader("Known Trackers Contacted")
         layout.addWidget(self.header)
         self.table = QTableWidget()
         self.table.setColumnCount(4)
@@ -365,22 +382,28 @@ class TrackerPanel(QFrame):
         self.table.setShowGrid(False)
         self.table.horizontalHeader().setStretchLastSection(True)
         layout.addWidget(self.table)
-        self._known = set()
+        self._shown = None
+        self.table.setColumnWidth(0, 300)
+        self.table.setColumnWidth(1, 130)
+        self.table.setColumnWidth(2, 190)
 
-    def add_tracker(self, conn: ConnectionInfo):
-        if not conn.is_tracker or conn.tracker_name in self._known:
-            return
-        self._known.add(conn.tracker_name)
-        row = self.table.rowCount()
-        self.table.insertRow(row)
-        sev_color = Colors.SEVERITY_COLORS.get(conn.tracker_severity, Colors.CYAN)
-        for col, text in enumerate([conn.tracker_name, conn.tracker_company,
-                                    conn.tracker_category, conn.tracker_severity.upper()]):
-            item = QTableWidgetItem(text)
-            if col == 3: item.setForeground(QColor(sev_color))
-            elif col == 0: item.setForeground(QColor(Colors.RED))
-            self.table.setItem(row, col, item)
-        self.header.set_count(f"{len(self._known)} trackers")
+    def update_data(self, details: dict, possible: dict, view: dict):
+        rows = [(n, t["company"], t["category"], t["severity"].upper(), Colors.RED,
+                 Colors.SEVERITY_COLORS.get(t["severity"], Colors.CYAN)) for n, t in sorted(details.items())]
+        rows += [(h, "not confirmed", f"name suggests {k}", "HINT", Colors.MID_SOLID, Colors.DIM_SOLID)
+                 for h, k in sorted(possible.items())[:100]]
+        if not rows:
+            text = "No known trackers seen" if view["enough"] else "None seen so far (VEIL cannot see everything)"
+            rows = [(text, "", "", "", Colors.MID_SOLID, Colors.MID_SOLID)]
+        if rows != self._shown:
+            self._shown = rows
+            self.table.setRowCount(len(rows))
+            for r, row in enumerate(rows):
+                for c in range(4):
+                    item = QTableWidgetItem(row[c])
+                    item.setForeground(QColor(row[4] if c == 0 else row[5] if c == 3 else Colors.MID_SOLID))
+                    self.table.setItem(r, c, item)
+        self.header.set_count(f"{len(details)} known")
 
 
 # ---------------------------------------------------------------------------
@@ -405,6 +428,11 @@ class DNSLogPanel(QFrame):
         layout.addWidget(self.text_area)
         self._count = 0
 
+    def clear(self):
+        self._count = 0
+        self.text_area.clear()
+        self.header.set_count("0")
+
     def add_query(self, conn: ConnectionInfo):
         if not conn.dns_query:
             return
@@ -419,18 +447,18 @@ class DNSLogPanel(QFrame):
 # ---------------------------------------------------------------------------
 
 class PhoneHomePanel(QFrame):
-    """Detects apps that silently beacon out."""
+    """Which programs contact known trackers."""
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setProperty("class", "CyberPanel")
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(0)
-        self.header = PanelHeader("Phone-Home Detector")
+        self.header = PanelHeader("Programs Contacting Trackers")
         layout.addWidget(self.header)
         self.table = QTableWidget()
         self.table.setColumnCount(5)
-        self.table.setHorizontalHeaderLabels(["App", "Conns", "Dests", "Trackers", "Suspicion"])
+        self.table.setHorizontalHeaderLabels(["App", "Packets", "Destinations", "Known trackers", "Share of its packets"])
         self.table.setAlternatingRowColors(True)
         self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
@@ -446,21 +474,14 @@ class PhoneHomePanel(QFrame):
         for entry in phone_home_data[:15]:
             row = self.table.rowCount()
             self.table.insertRow(row)
-            suspicion = entry["suspicion"]
-            if suspicion >= 75:
-                susp_text, susp_color = f"{suspicion:.0f}% CRITICAL", Colors.RED
-            elif suspicion >= 50:
-                susp_text, susp_color = f"{suspicion:.0f}% HIGH", Colors.ORANGE
-            elif suspicion >= 25:
-                susp_text, susp_color = f"{suspicion:.0f}% MODERATE", Colors.YELLOW
-            else:
-                susp_text, susp_color = f"{suspicion:.0f}% LOW", Colors.GREEN
+            trackers, share = entry["trackers"], entry["tracker_share"]
+            color = Colors.RED if trackers else Colors.DIM_SOLID
             for col, (text, color) in enumerate([
                 (entry["app"], "#ffffff"),
-                (str(entry["connections"]), Colors.CYAN),
+                (f"{entry['connections']:,}", Colors.CYAN),
                 (str(entry["destinations"]), Colors.MAGENTA),
-                (str(entry["tracker_connections"]), Colors.RED if entry["tracker_connections"] > 0 else Colors.TEXT_DIM),
-                (susp_text, susp_color),
+                (", ".join(trackers) or "none seen", color),
+                (f"{share:.0f}%", color),
             ]):
                 item = QTableWidgetItem(text)
                 item.setForeground(QColor(color))
@@ -480,6 +501,20 @@ class GlobeWidget(QFrame):
         self.setProperty("class", "CyberPanel")
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
+        self._last_arc = {}
+        bar = QFrame()
+        row = QHBoxLayout(bar)
+        row.setContentsMargins(12, 6, 8, 6)
+        self.note = QLabel("")
+        self.note.setWordWrap(True)
+        self.note.setStyleSheet(f"color: {Colors.TEXT_MID}; font-size: 11px; background: transparent;")
+        row.addWidget(self.note, stretch=1)
+        self.location_btn = QPushButton("")
+        self.location_btn.setFixedSize(190, 34)
+        self.location_btn.setStyleSheet("padding: 2px 6px; min-height: 20px; letter-spacing: 1px;")
+        row.addWidget(self.location_btn)
+        bar.setStyleSheet(f"border-bottom: 1px solid {Colors.BORDER};")
+        layout.addWidget(bar)
         if HAS_WEBENGINE:
             self.web_view = QWebEngineView()
             self.web_view.setStyleSheet("background: #030308;")
@@ -492,14 +527,40 @@ class GlobeWidget(QFrame):
             layout.addWidget(fb)
             self.web_view = None
 
-    def add_connection_arc(self, lat, lng, is_tracker=False):
-        if self.web_view and HAS_WEBENGINE:
-            tk = "true" if is_tracker else "false"
-            js = f"if(typeof activateArc==='function')activateArc({{lat:{lat},lng:{lng},tracker:{tk}}});"
+    def _js(self, code):
+        if self.web_view:
             try:
-                self.web_view.page().runJavaScript(js)
+                self.web_view.page().runJavaScript(code)
             except Exception:
                 pass
+
+    def show_locations(self, on: bool, error: str = ""):
+        if on:
+            self.note.setText(error or "Each arc is a real destination VEIL saw. Addresses are being sent to ip-api.com, "
+                              "unencrypted, to find them on the map.")
+            self.location_btn.setText("TURN LOCATIONS OFF")
+        else:
+            self.note.setText("The globe is empty until locations are on. Turning them on sends each internet address "
+                              "you contact to ip-api.com, unencrypted.")
+            self.location_btn.setText("TURN LOCATIONS ON")
+
+    def set_state(self, text: str):
+        self._js(f"if(typeof setState==='function')setState({json.dumps(text)});")
+
+    def clear(self):
+        self._last_arc.clear()
+        self._js("if(typeof resetGlobe==='function')resetGlobe();")
+
+    def add_connection_arc(self, ip, lat, lng, is_tracker=False):
+        """Draw a destination VEIL really saw, at most once every few seconds each."""
+        now = time.time()
+        if now - self._last_arc.get(ip, 0) < 4:
+            return
+        self._last_arc[ip] = now
+        if len(self._last_arc) > 5000:
+            self._last_arc.clear()
+        self._js(f"if(typeof activateArc==='function')activateArc({{lat:{float(lat)},lng:{float(lng)},"
+                 f"tracker:{'true' if is_tracker else 'false'}}});")
 
     @staticmethod
     def _globe_html():
@@ -551,7 +612,6 @@ pt.push({sLa:O.lat,sLo:O.lng,eLa:d.lat,eLo:d.lng,pg:Math.random()*0.3,sp:0.12+Ma
 if(pt.length>MP)pt.splice(0,pt.length-MP);
 tA++;if(tk)tkA++;};
 
-var sd=[{lat:37.77,lng:-122.42},{lat:51.51,lng:-0.13},{lat:35.68,lng:139.69},{lat:50.12,lng:8.68},{lat:1.35,lng:103.82},{lat:-33.87,lng:151.21},{lat:37.4,lng:-122.07},{lat:47.6,lng:-122.3},{lat:40.71,lng:-74.01},{lat:19.08,lng:72.88},{lat:-23.55,lng:-46.63},{lat:59.33,lng:18.07},{lat:55.75,lng:37.62},{lat:22.28,lng:114.16},{lat:48.86,lng:2.35},{lat:52.52,lng:13.41},{lat:34.05,lng:-118.24},{lat:25.2,lng:55.27}];
 
 C.addEventListener('mousedown',function(e){dr=true;document.body.classList.add('dragging');lx=e.clientX;ly=e.clientY;ar=false;});
 C.addEventListener('mousemove',function(e){if(!dr)return;rY+=(e.clientX-lx)*0.005;rX+=(e.clientY-ly)*0.005;rX=Math.max(-1.3,Math.min(1.3,rX));lx=e.clientX;ly=e.clientY;});
@@ -601,7 +661,7 @@ for(var i=0;i<3;i++){var pr=(8+i*9+Math.sin(t*3-i*0.8)*6)*pp.s,pa=Math.max(0,(0.
 X.strokeStyle='rgba(0,255,102,'+pa+')';X.lineWidth=1.8-i*0.4;X.beginPath();X.arc(pp.x,pp.y,pr,0,6.28);X.stroke();}
 var sa=t*2;X.strokeStyle='rgba(0,255,102,0.3)';X.lineWidth=1.2;X.beginPath();X.arc(pp.x,pp.y,22*pp.s,sa,sa+1.8);X.stroke();
 X.fillStyle='#00ff66';X.shadowColor='#00ff66';X.shadowBlur=20;X.beginPath();X.arc(pp.x,pp.y,5*pp.s,0,6.28);X.fill();X.shadowBlur=0;
-if(rv.z<-r*0.1){X.fillStyle='rgba(0,255,102,0.75)';X.font='bold '+Math.max(8,Math.round(10*pp.s))+'px monospace';X.fillText('YOUR DEVICE',pp.x+14*pp.s,pp.y-10*pp.s);}}
+if(rv.z<-r*0.1){X.fillStyle='rgba(0,255,102,0.75)';X.font='bold '+Math.max(8,Math.round(10*pp.s))+'px monospace';X.fillText('START POINT',pp.x+14*pp.s,pp.y-10*pp.s);}}
 
 function dAr(dt,t){var r=GR();aC=0;arcs.forEach(function(a){a.lt+=dt;a.pp+=dt*a.ps;if(a.pp>1)a.pp=0;if(a.lt>=a.ml)return;aC++;
 var pts=[],ns=56,dL=a.eLo-a.sLo;if(dL>180)dL-=360;if(dL<-180)dL+=360;
@@ -642,18 +702,16 @@ function dHd(t){var a=0.3+Math.sin(t)*0.05;
 X.strokeStyle='rgba(0,240,255,'+(a*0.5)+')';X.lineWidth=1;
 [[15,50,15,15,50,15],[W-15,H-50,W-15,H-15,W-50,H-15],[W-15,50,W-15,15,W-50,15],[15,H-50,15,H-15,50,H-15]].forEach(function(c){
 X.beginPath();X.moveTo(c[0],c[1]);X.lineTo(c[2],c[3]);X.lineTo(c[4],c[5]);X.stroke();});
-X.fillStyle='rgba(0,240,255,'+a+')';X.font='9px monospace';X.fillText('VEIL GLOBE v3.0',22,32);
-X.fillStyle='rgba(0,240,255,'+(a*0.65)+')';X.fillText('ACTIVE ARCS: '+aC,22,48);X.fillText('TOTAL: '+tA,22,62);X.fillText('TRACKERS: '+tkA,22,76);X.fillText('ENDPOINTS: '+dm.length,22,90);
-X.fillStyle='rgba(0,255,102,0.5)';X.textAlign='right';X.fillText('MONITORING',W-22,32);X.textAlign='left';
-if(tkA>0){var tw=tkA+' TRACKER'+(tkA>1?'S':'')+' DETECTED';X.font='bold 11px monospace';var tm=X.measureText(tw);X.fillStyle='rgba(255,51,68,'+(0.5+Math.sin(t*3)*0.3)+')';X.fillText(tw,cx-tm.width/2,H-22);}
+X.fillStyle='rgba(0,240,255,'+a+')';X.font='9px monospace';X.fillText('VEIL GLOBE',22,32);
+X.fillStyle='rgba(0,240,255,'+(a*0.65)+')';X.fillText('ACTIVE ARCS: '+aC,22,48);X.fillText('DRAWN: '+tA,22,62);X.fillText('TO TRACKERS: '+tkA,22,76);X.fillText('START POINT IS FIXED, NOT YOUR LOCATION',22,H-22);
+X.fillStyle='rgba(0,255,102,0.5)';X.textAlign='right';X.fillText(ST,W-22,32);X.textAlign='left';
 X.strokeStyle='rgba(0,240,255,'+(0.03+Math.sin(t*0.5)*0.015)+')';X.lineWidth=0.5;X.beginPath();X.moveTo(cx-28,cy);X.lineTo(cx+28,cy);X.stroke();X.beginPath();X.moveTo(cx,cy-28);X.lineTo(cx,cy+28);X.stroke();
 X.fillStyle='rgba(0,240,255,0.005)';for(var y=0;y<H;y+=3)X.fillRect(0,y,W,1);}
 
-var lT=0,dT=0;
+var lT=0,ST='IDLE';function setState(s){ST=s;}function resetGlobe(){tA=0;tkA=0;arcs.length=0;dm.length=0;rp.length=0;pt.length=0;}
 function render(ts){requestAnimationFrame(render);var t=ts/1000,dt=Math.min(0.05,t-lT);lT=t;
 if(ar)rY+=0.003;dBg(t);dGl(t);dCn(t);dOr(t);dAr(dt,t);dPt(dt);dRp(dt);dDm(t);dHd(t);
-dT+=dt;if(dT>0.7){dT=0;if(Math.random()<0.6){var d=sd[Math.floor(Math.random()*sd.length)];
-window.activateArc({lat:d.lat+Math.random()*3-1.5,lng:d.lng+Math.random()*3-1.5,tracker:Math.random()<0.18});}}}
+}
 requestAnimationFrame(render);
 </script></body></html>'''
 
@@ -663,12 +721,11 @@ requestAnimationFrame(render);
 # ===========================================================================
 
 class VeilMainWindow(QMainWindow):
-    """VEIL 3.0 — Network Traffic Exposer — Main Application Window."""
+    """VEIL — Network Traffic Exposer — Main Application Window."""
 
-    packet_received = pyqtSignal(object)
     alert_received = pyqtSignal(object)
 
-    def __init__(self, openai_key: str = ""):
+    def __init__(self, openai_key: str = "", settings: QSettings = None):
         super().__init__()
         self.setWindowTitle(f"VEIL {__version__} — Network Traffic Exposer | NEATLABS")
         self.setMinimumSize(1400, 850)
@@ -679,11 +736,16 @@ class VeilMainWindow(QMainWindow):
         self.engine.on_packet(self._on_packet_threadsafe)
         self.engine.on_alert(self._on_alert_threadsafe)
 
-        self.ai_analyzer = AIAnalyzer(api_key=openai_key, model="gpt-4.1-nano")
-        self.ip_intel = IPIntelligence()
+        self.ai_analyzer = AIAnalyzer(api_key=openai_key)
+        self.ip_intel = IPIntelligence(on_send=self.engine.geo_resolver.count_one)
+        self.settings = settings or QSettings("NEATLABS", "VEIL")
+        self.ai_analyzer.set_privacy_mode(self.settings.value("ai/privacy_mode", True, type=bool))
+        self.engine.geo_resolver.set_enabled(self.settings.value("locations/on", False, type=bool))
 
-        # Thread-safe signals
-        self.packet_received.connect(self._handle_packet)
+        # Packets wait here and are drawn ten times a second. On a busy link only
+        # the newest rows are drawn; the counts and tracker list use every packet.
+        self._pending = deque(maxlen=300)
+        self._ticks = 0
         self.alert_received.connect(self._handle_alert)
 
         # Build UI
@@ -696,6 +758,10 @@ class VeilMainWindow(QMainWindow):
         self.update_timer = QTimer()
         self.update_timer.timeout.connect(self._update_stats)
         self.update_timer.start(1000)
+
+        self.draw_timer = QTimer()
+        self.draw_timer.timeout.connect(self._draw_packets)
+        self.draw_timer.start(100)
 
         self.clock_timer = QTimer()
         self.clock_timer.timeout.connect(self._update_clock)
@@ -762,6 +828,16 @@ class VeilMainWindow(QMainWindow):
         self.iface_menu = capture_menu.addMenu("&Interface")
         self._populate_interfaces()
         capture_menu.addSeparator()
+        self.location_action = QAction("&Locations (sends addresses to ip-api.com)", self, checkable=True,
+                                       checked=self.engine.geo_resolver.enabled)
+        self.location_action.triggered.connect(self._set_locations)
+        capture_menu.addAction(self.location_action)
+        self.reverse_action = QAction("&Reverse Name Lookups (asks your DNS server)", self, checkable=True,
+                                      checked=self.settings.value("names/reverse", True, type=bool))
+        self.reverse_action.triggered.connect(self._set_reverse)
+        self.engine.names.reverse_enabled = self.reverse_action.isChecked()
+        capture_menu.addAction(self.reverse_action)
+        capture_menu.addSeparator()
         clear_action = QAction("&Clear All Data", self)
         clear_action.triggered.connect(self._clear_data)
         capture_menu.addAction(clear_action)
@@ -772,10 +848,14 @@ class VeilMainWindow(QMainWindow):
         set_key.triggered.connect(self._set_api_key)
         ai_menu.addAction(set_key)
 
-        self.privacy_toggle = QAction("&Privacy Mode (Anonymize Data)", self, checkable=True)
-        self.privacy_toggle.setToolTip("Anonymize IPs and hostnames before sending to AI")
+        self.privacy_toggle = QAction("&Privacy Mode (hide names and addresses)", self, checkable=True,
+                                      checked=self.ai_analyzer.privacy_mode)
+        self.privacy_toggle.setToolTip("Replaces private names and addresses with placeholders before anything is sent")
         self.privacy_toggle.triggered.connect(self._toggle_privacy_mode)
         ai_menu.addAction(self.privacy_toggle)
+        preview = QAction("Show What the AI Would &Receive...", self)
+        preview.triggered.connect(self._show_ai_preview)
+        ai_menu.addAction(preview)
 
         ai_menu.addSeparator()
         for text, slot_name in [
@@ -814,7 +894,7 @@ class VeilMainWindow(QMainWindow):
     def _build_toolbar(self):
         toolbar = QToolBar()
         toolbar.setMovable(False)
-        toolbar.setFixedHeight(52)
+        toolbar.setFixedHeight(60)
         toolbar.setStyleSheet(
             f"QToolBar {{ background: rgba(5,5,16,0.95); "
             f"border-bottom: 1px solid {Colors.BORDER}; padding: 4px 16px; spacing: 12px; }}")
@@ -840,13 +920,15 @@ class VeilMainWindow(QMainWindow):
         self.start_btn = QPushButton("\u25b6 START")
         self.start_btn.setObjectName("startBtn")
         self.start_btn.clicked.connect(self.start_capture)
-        self.start_btn.setFixedWidth(110)
+        self.start_btn.setFixedSize(110, 40)
+        self.start_btn.setStyleSheet("padding: 2px 10px; min-height: 20px;")
         toolbar.addWidget(self.start_btn)
 
         self.stop_btn = QPushButton("\u25a0 STOP")
         self.stop_btn.setObjectName("stopBtn")
         self.stop_btn.clicked.connect(self.stop_capture)
-        self.stop_btn.setFixedWidth(100)
+        self.stop_btn.setFixedSize(100, 40)
+        self.stop_btn.setStyleSheet("padding: 2px 10px; min-height: 20px;")
         self.stop_btn.setEnabled(False)
         toolbar.addWidget(self.stop_btn)
 
@@ -873,7 +955,7 @@ class VeilMainWindow(QMainWindow):
                                           f"font-weight: bold; background: transparent; padding-right: 8px;")
         toolbar.addWidget(self.capture_status)
 
-        self.mode_label = QLabel(f"MODE: {self.engine.capture_mode.upper()}")
+        self.mode_label = QLabel("MODE: NOT STARTED")
         self.mode_label.setStyleSheet(f"color: {Colors.TEXT_DIM}; font-size: 9px; "
                                       f"letter-spacing: 2px; background: transparent; padding-right: 16px;")
         toolbar.addWidget(self.mode_label)
@@ -905,10 +987,10 @@ class VeilMainWindow(QMainWindow):
         # ---- Stats Row: 6 Animated Cards ----
         stats_row = QHBoxLayout()
         stats_row.setSpacing(6)
-        self.stat_conns = AnimatedStatCard("Active Connections", Colors.CYAN)
+        self.stat_conns = AnimatedStatCard("Connections Opened", Colors.CYAN)
         self.stat_endpoints = AnimatedStatCard("Unique Endpoints", Colors.MAGENTA)
-        self.stat_trackers = AnimatedStatCard("Trackers Found", Colors.RED)
-        self.stat_leaked = AnimatedStatCard("Data Leaked", Colors.ORANGE)
+        self.stat_trackers = AnimatedStatCard("Known Trackers", Colors.RED)
+        self.stat_leaked = AnimatedStatCard("Traffic With Trackers", Colors.ORANGE)
         self.stat_packets = AnimatedStatCard("Total Packets", Colors.GREEN)
         self.stat_dns = AnimatedStatCard("DNS Queries", Colors.PURPLE)
         for card in [self.stat_conns, self.stat_endpoints, self.stat_trackers,
@@ -916,11 +998,22 @@ class VeilMainWindow(QMainWindow):
             stats_row.addWidget(card)
         left_col.addLayout(stats_row)
 
+        # Says plainly what VEIL cannot see right now
+        self.limit_bar = QLabel("")
+        self.limit_bar.setWordWrap(True)
+        self.limit_bar.setStyleSheet("color: #ffcc66; background: rgba(255,187,51,0.08); font-size: 12px; "
+                                     "border-left: 3px solid #ffbb33; padding: 6px 12px;")
+        self.limit_bar.setVisible(False)
+        left_col.addWidget(self.limit_bar)
+
         # ---- Middle: Globe + Right Panels ----
         middle_splitter = QSplitter(Qt.Orientation.Horizontal)
 
         self.globe = GlobeWidget()
         self.globe.setMinimumWidth(400)
+        self.globe.show_locations(self.engine.geo_resolver.enabled)
+        self.globe.location_btn.clicked.connect(
+            lambda: self._set_locations(not self.engine.geo_resolver.enabled))
         middle_splitter.addWidget(self.globe)
 
         # Right panel tabs
@@ -944,7 +1037,7 @@ class VeilMainWindow(QMainWindow):
         right_tabs.addTab(self.timeline, "TIMELINE")
 
         self.phone_home_panel = PhoneHomePanel()
-        right_tabs.addTab(self.phone_home_panel, "PHONE HOME")
+        right_tabs.addTab(self.phone_home_panel, "PROGRAMS")
 
         middle_splitter.addWidget(right_tabs)
         middle_splitter.setSizes([600, 400])
@@ -984,12 +1077,12 @@ class VeilMainWindow(QMainWindow):
         # Privacy Gauge — the hero widget
         self.privacy_gauge = AnimatedPrivacyGauge()
         self.privacy_gauge.setMinimumHeight(200)
-        self.privacy_gauge.setMaximumHeight(220)
+        self.privacy_gauge.setMaximumHeight(210)
         sidebar.addWidget(self.privacy_gauge)
 
         # Bandwidth sparkline
         self.bandwidth_spark = SparklineGraph("BANDWIDTH", Colors.CYAN, 80)
-        self.bandwidth_spark.setFixedHeight(75)
+        self.bandwidth_spark.setFixedHeight(66)
         sidebar.addWidget(self.bandwidth_spark)
 
         # Threat meter
@@ -998,16 +1091,17 @@ class VeilMainWindow(QMainWindow):
 
         # Protocol donut
         self.proto_donut = ProtocolDonut()
-        sidebar.addWidget(self.proto_donut)
+        self.proto_donut.setFixedSize(120, 120)
+        sidebar.addWidget(self.proto_donut, alignment=Qt.AlignmentFlag.AlignHCenter)
 
         # Company traffic
         self.company_widget = CompanyTrafficWidget()
-        self.company_widget.setFixedHeight(130)
+        self.company_widget.setFixedHeight(112)
         sidebar.addWidget(self.company_widget)
 
         # Top talkers
         self.top_talkers = TopTalkersWidget()
-        self.top_talkers.setFixedHeight(180)
+        self.top_talkers.setFixedHeight(132)
         sidebar.addWidget(self.top_talkers)
 
         sidebar.addStretch()
@@ -1028,11 +1122,18 @@ class VeilMainWindow(QMainWindow):
 
         sidebar_widget = QWidget()
         sidebar_widget.setLayout(sidebar)
-        sidebar_widget.setFixedWidth(250)
-        bottom_splitter.addWidget(sidebar_widget)
+        sidebar.setContentsMargins(0, 0, 4, 0)
+        sidebar_widget.setStyleSheet("background: transparent;")
+        side = QScrollArea()              # scrolls on short screens instead of squashing the gauges
+        side.setWidget(sidebar_widget)
+        side.setWidgetResizable(True)
+        side.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        side.setFrameShape(QFrame.Shape.NoFrame)
+        side.setFixedWidth(262)
 
         left_col.addWidget(bottom_splitter, stretch=1)
-        main_layout.addLayout(left_col)
+        main_layout.addLayout(left_col, stretch=1)
+        main_layout.addWidget(side)
 
     # ---- Status Bar ----
     def _build_status_bar(self):
@@ -1040,10 +1141,10 @@ class VeilMainWindow(QMainWindow):
         self.uptime_label = QLabel("UPTIME: 00:00:00")
         self.uptime_label.setStyleSheet(f"color: {Colors.TEXT_DIM}; padding-right: 16px;")
         self.statusBar().addPermanentWidget(self.uptime_label)
-        self.mode_status = QLabel(f"CAPTURE: {self.engine.capture_mode.upper()}")
+        self.mode_status = QLabel("CAPTURE: NOT STARTED")
         self.mode_status.setStyleSheet(f"color: {Colors.TEXT_DIM}; padding-right: 16px;")
         self.statusBar().addPermanentWidget(self.mode_status)
-        self.geo_cache = QLabel("GEO CACHE: 0")
+        self.geo_cache = QLabel("SENT TO IP-API: 0")
         self.geo_cache.setStyleSheet(f"color: {Colors.TEXT_DIM}; padding-right: 16px;")
         self.statusBar().addPermanentWidget(self.geo_cache)
         self.clock_label = QLabel("")
@@ -1052,30 +1153,30 @@ class VeilMainWindow(QMainWindow):
 
     # ---- Engine Callbacks (thread-safe) ----
     def _on_packet_threadsafe(self, conn):
-        self.packet_received.emit(conn)
+        self._pending.append(conn)
 
     def _on_alert_threadsafe(self, alert):
         self.alert_received.emit(alert)
 
-    def _handle_packet(self, conn):
-        # Apply filter
+    def _draw_packets(self):
+        if not self._pending:
+            return
+        batch = []
+        while self._pending:
+            batch.append(self._pending.popleft())
         f = self.filter_input.text().lower().strip()
         if f:
-            searchable = f"{conn.app_name} {conn.dst_host} {conn.dst_ip} {conn.tracker_name}".lower()
-            if f not in searchable:
-                return
-
-        self.live_feed.add_packet(conn)
-        self.conn_table.add_connection(conn)
-        self.tracker_panel.add_tracker(conn)
-        self.dns_panel.add_query(conn)
-
-        # Pulse indicator
-        self.packet_pulse.pulse(conn.is_tracker)
-
-        # Globe arc
-        if conn.geo and conn.geo.lat != 0:
-            self.globe.add_connection_arc(conn.geo.lat, conn.geo.lng, conn.is_tracker)
+            batch = [c for c in batch
+                     if f in f"{c.app_name} {c.dst_host} {c.remote_ip} {c.tracker_name}".lower()]
+        if not batch:
+            return
+        self.conn_table.add_many(batch)
+        for conn in batch:
+            self.live_feed.add_packet(conn)
+            self.dns_panel.add_query(conn)
+            if conn.geo and conn.geo.located:
+                self.globe.add_connection_arc(conn.remote_ip, conn.geo.lat, conn.geo.lng, conn.is_tracker)
+        self.packet_pulse.pulse(any(c.is_tracker for c in batch))
 
     def _handle_alert(self, alert):
         self.alerts_panel.add_alert(alert)
@@ -1090,32 +1191,44 @@ class VeilMainWindow(QMainWindow):
     def _update_stats(self):
         if not self.engine.running:
             return
+        self._show_stats()
 
-        stats = self.engine.stats
+    def _show_stats(self):
+        self._ticks += 1
+        stats, view = self.engine.stats, self.engine.visibility()
+        measured = self.engine.capture_mode == "scapy"
+        self.limit_bar.setText(view["reason"] + (
+            "  Close VEIL and start it as administrator (Windows, with Npcap) or with sudo for full capture."
+            if not measured else ""))
+        self.limit_bar.setVisible(bool(view["reason"]))
+        self.mode_label.setText(f"MODE: {self.engine.mode_label}")
+        self.mode_status.setText(f"CAPTURE: {self.engine.mode_label}")
 
         # Animated stat cards
         self.stat_conns.set_value(str(stats.total_sessions))
         self.stat_endpoints.set_value(str(len(stats.unique_endpoints)))
         self.stat_trackers.set_value(str(len(stats.trackers_found)))
         leaked_mb = stats.tracker_bytes / (1024 * 1024)
-        self.stat_leaked.set_value(f"{leaked_mb:.1f} MB")
-        self.stat_packets.set_value(f"{stats.total_packets:,}")
-        self.stat_dns.set_value(str(stats.total_dns_queries))
+        self.stat_leaked.set_value(f"{leaked_mb:.1f} MB" if measured else "n/a")
+        self.stat_packets.set_value(f"{stats.total_packets:,}" if measured else "n/a")
+        self.stat_dns.set_value(str(stats.total_dns_queries) if measured else "n/a")
 
         # Privacy gauge (animated ring)
-        self.privacy_gauge.set_score(stats.privacy_score)
+        self.privacy_gauge.set_score(stats.privacy_score, graded=view["enough"])
 
         # Bandwidth sparkline
         bw = self.engine.bandwidth
         mbps = bw / (1024 * 1024)
-        if mbps < 1:
+        if not measured:
+            bw_text = "not measured"
+        elif mbps < 1:
             bw_text = f"{bw/1024:.1f} KB/s"
         else:
             bw_text = f"{mbps:.2f} MB/s"
         self.bandwidth_spark.add_value(bw, bw_text)
 
         # Threat meter
-        self.threat_meter.set_level(stats.privacy_score / 100)
+        self.threat_meter.set_level(stats.privacy_score / 100, graded=view["enough"])
 
         # Protocol donut
         self.proto_donut.update_data(dict(stats.protocols))
@@ -1124,15 +1237,24 @@ class VeilMainWindow(QMainWindow):
         self.company_widget.update_data(self.engine.get_company_data())
 
         # Top talkers
-        self.top_talkers.update_data(self.engine.app_stats)
+        self.top_talkers.update_data(dict(self.engine.app_stats))
 
         # App table
-        self.app_table.update_data(self.engine.app_stats)
+        self.app_table.update_data(dict(self.engine.app_stats))
 
-        # Phone home detector (every 5 seconds)
-        if stats.total_packets % 5 == 0:
+        # Trackers, from the running totals rather than the drawn rows
+        with self.engine._lock:
+            details, possible = dict(stats.tracker_details), dict(stats.possible_trackers)
+        self.tracker_panel.update_data(details, possible, view)
+
+        # New locations
+        for geo in self.engine.geo_resolver.take_new():
+            self.globe.add_connection_arc(geo.ip, geo.lat, geo.lng, False)
+
+        # Heavier tables every 3 seconds
+        if self._ticks % 3 == 1:
             self.phone_home_panel.update_data(self.engine.get_phone_home_data())
-            self.dest_heatmap.update_data(self.engine.dest_stats, self.ip_intel)
+            self.dest_heatmap.update_data(dict(self.engine.get_top_destinations(100)), self.ip_intel)
 
         # Timeline
         pps = stats.total_packets - self._last_pkt_count
@@ -1142,15 +1264,15 @@ class VeilMainWindow(QMainWindow):
         self._last_tracker_count = len(stats.trackers_found)
 
         # Uptime
-        elapsed = time.time() - stats.start_time
+        elapsed = self.engine.elapsed
         h, m, s = int(elapsed // 3600), int((elapsed % 3600) // 60), int(elapsed % 60)
         self.uptime_label.setText(f"UPTIME: {h:02d}:{m:02d}:{s:02d}")
-        self.geo_cache.setText(f"GEO CACHE: {self.engine.geo_resolver.cache_size}")
+        self.geo_cache.setText(f"SENT TO IP-API: {self.engine.geo_resolver.sent}")
 
         self.statusBar().showMessage(
             f"Capturing -- {stats.total_packets:,} packets | "
             f"{len(stats.unique_endpoints)} endpoints | "
-            f"{len(stats.trackers_found)} trackers | "
+            f"{len(stats.trackers_found)} known trackers | "
             f"{len(self.engine.company_stats)} companies")
 
     def _update_clock(self):
@@ -1161,13 +1283,16 @@ class VeilMainWindow(QMainWindow):
         self.engine.start()
         self.start_btn.setEnabled(False)
         self.stop_btn.setEnabled(True)
-        self.capture_status.setText("\u25cf INTERCEPTING")
+        self.globe.set_state("WATCHING")
+        self.capture_status.setText("\u25cf WATCHING")
         self.capture_status.setStyleSheet("color: #00ff66; font-size: 11px; "
                                           "font-weight: bold; background: transparent; padding-right: 8px;")
         self.statusBar().showMessage("Capture started...")
 
     def stop_capture(self):
         self.engine.stop()
+        self._show_stats()
+        self.globe.set_state("STOPPED")
         self.start_btn.setEnabled(True)
         self.stop_btn.setEnabled(False)
         self.capture_status.setText("\u25cf STOPPED")
@@ -1195,14 +1320,44 @@ class VeilMainWindow(QMainWindow):
         reply = QMessageBox.question(self, "Clear Data", "Clear all captured data?",
                                      QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No)
         if reply == QMessageBox.StandardButton.Yes:
-            self.engine.stats = type(self.engine.stats)(start_time=time.time())
-            self.engine.app_stats.clear()
-            self.engine.dest_stats.clear()
-            self.engine.company_stats.clear()
-            self.engine.phone_home_apps.clear()
-            self.engine.connections.clear()
-            self.conn_table.setRowCount(0)
+            self._clear_everything()
             self.statusBar().showMessage("Data cleared")
+
+    def _clear_everything(self):
+        self.engine.reset()
+        self._pending.clear()
+        self.conn_table.setRowCount(0)
+        for panel in (self.live_feed, self.alerts_panel, self.dns_panel, self.globe):
+            panel.clear()
+        self.ai_analyzer.clear_conversation()
+        self._last_pkt_count = self._last_tracker_count = 0
+        self._show_stats()
+
+    # ---- What leaves this computer ----
+    def _set_locations(self, on):
+        self.engine.geo_resolver.set_enabled(on)
+        self.settings.setValue("locations/on", bool(on))
+        self.location_action.setChecked(bool(on))
+        self.globe.show_locations(bool(on))
+        if on:                            # place what has already been seen
+            for _, d in self.engine.get_top_destinations(500):
+                self.engine.geo_resolver.resolve(d.get("ip", ""))
+        self.statusBar().showMessage("Locations on: addresses go to ip-api.com, unencrypted" if on
+                                     else "Locations off: no addresses are sent")
+
+    def _set_reverse(self, on):
+        self.engine.names.reverse_enabled = bool(on)
+        self.settings.setValue("names/reverse", bool(on))
+
+    def _show_ai_preview(self):
+        text = self.ai_analyzer.preview(self.engine)
+        box = QMessageBox(self)
+        box.setWindowTitle("What the AI would receive")
+        mode = "Privacy Mode is ON." if self.ai_analyzer.privacy_mode else "Privacy Mode is OFF. Real names are included."
+        box.setText(f"{mode}\nNothing has been sent. Press Show Details to read the session summary that would go "
+                    "out with each AI request.")
+        box.setDetailedText(text)
+        box.exec()
 
     def _show_about(self):
         QMessageBox.about(self, "About VEIL",
@@ -1210,45 +1365,36 @@ class VeilMainWindow(QMainWindow):
             "<p><b>Network Traffic Exposer</b></p>"
             "<p style='color:#888'>AI-Enhanced Cyberpunk Dashboard</p>"
             "<br>"
-            "<p>Real-time network traffic visualization and AI-powered analysis. "
-            "Exposes every connection your computer makes &mdash; who it's talking to, "
-            "what data is flowing, which apps are phoning home, "
-            "and which trackers are active.</p>"
+            "<p>Shows which servers your programs talk to and which of them are on a list of "
+            "known trackers. It cannot see everything: the yellow bar says what is missing.</p>"
             "<br>"
-            "<p><b>AI Engine:</b> OpenAI GPT-4.1-nano / Anthropic Claude (user's choice)</p>"
-            "<p><b>Capture:</b> Scapy / Raw Socket / psutil (3-tier fallback)</p>"
-            "<p><b>Tracker DB:</b> 67+ signatures</p>"
-            "<br>"
-            "<p><b>Features:</b></p>"
-            "<p>&bull; Real-time packet capture with process mapping<br>"
-            "&bull; GeoIP resolution with 3D globe visualization<br>"
-            "&bull; Tracker &amp; ad network detection (67+ signatures)<br>"
-            "&bull; Company-level traffic aggregation<br>"
-            "&bull; Phone-home detection with suspicion scoring<br>"
-            "&bull; AI-powered traffic analysis (5 modes + interactive chat)<br>"
-            "&bull; IP intelligence &amp; reputation lookup<br>"
-            "&bull; Firewall rule generation (iptables, hosts, uBlock)<br>"
-            "&bull; Connection timeline &amp; session snapshots<br>"
-            "&bull; JSON/CSV export</p>"
+            f"<p><b>Tracker list:</b> {len(self.engine.tracker_detector.trackers)} domains</p>"
+            "<p><b>AI (optional, your own key):</b> OpenAI or Anthropic</p>"
+            "<p><b>Leaves this computer only if you turn it on:</b> location lookups (ip-api.com) "
+            "and AI requests. Reverse name lookups go to your own DNS server.</p>"
             "<hr>"
             "<p style='color:#00f0ff'><b>NEATLABS\u2122 &mdash; Intelligence Technology</b></p>"
             "<p style='color:#888'>Veteran-Owned Small Business (VOSB)</p>"
             "<p><a href='https://github.com/neatlabs-ai' style='color:#00aadd;'>github.com/neatlabs-ai</a></p>"
             "<br>"
             "<p style='color:#555'>Built with Python, PyQt6, Scapy, OpenAI, Canvas 3D</p>"
-            "<p style='color:#444'>Copyright \u00a9 2025-2026 NEATLABS\u2122 / Security 360, LLC</p>"
+            "<p style='color:#444'>Copyright \u00a9 2025-2027 NEATLABS\u2122 / Security 360, LLC</p>"
         )
 
     def _set_api_key(self):
         key, ok = QInputDialog.getText(self, "Set AI API Key",
             "Enter your API key:\n\n"
-            "  OpenAI:     sk-...          (GPT-4.1-nano)\n"
-            "  Anthropic:  sk-ant-...      (Claude Sonnet 4)\n\n"
-            "VEIL auto-detects the provider from your key format.")
+            "  OpenAI:     sk-...\n"
+            "  Anthropic:  sk-ant-...\n\n"
+            "The key is kept in memory until you close VEIL. It is not saved.",
+            QLineEdit.EchoMode.Password)
         if ok and key.strip():
             key = key.strip()
             self.ai_analyzer.set_api_key(key)
             self.ai_chat.set_analyzer(self.ai_analyzer, self.engine)
+            if not self.ai_analyzer.is_available:
+                QMessageBox.warning(self, "AI not ready", self.ai_analyzer.setup_error)
+                return
 
             provider = self.ai_analyzer.provider_display
             self.statusBar().showMessage(f"AI configured: {provider}")
@@ -1257,10 +1403,10 @@ class VeilMainWindow(QMainWindow):
             self.ai_chat.model_label.setText(self.ai_analyzer.model.upper())
 
             QMessageBox.information(self, "AI Ready",
-                f"AI engine configured successfully.\n\n"
+                f"The key has not been tested yet. The first request will show if it works.\n\n"
                 f"Provider: {self.ai_analyzer.provider.upper()}\n"
                 f"Model: {self.ai_analyzer.model}\n\n"
-                f"All analysis features are now available.")
+                f"Privacy Mode: {'ON' if self.ai_analyzer.privacy_mode else 'OFF'}")
 
     def _take_snapshot(self):
         if self.engine.running and self.engine.stats.total_packets > 0:
@@ -1405,20 +1551,18 @@ class VeilMainWindow(QMainWindow):
 
     # ---- Privacy Mode Toggle ----
     def _toggle_privacy_mode(self, enabled):
-        """Toggle AI privacy translation layer."""
         self.ai_analyzer.set_privacy_mode(enabled)
-        status = "ON — IPs and hostnames will be anonymized before AI analysis" if enabled else "OFF — Full data sent to AI"
-        self.statusBar().showMessage(f"Privacy Mode: {status}")
-        if enabled:
-            QMessageBox.information(self, "Privacy Mode Enabled",
-                "Privacy Translation Layer is now ACTIVE.\n\n"
-                "When AI analysis runs, your personal data will be anonymized:\n"
-                "  - IP addresses replaced with [ENDPOINT_1], [ENDPOINT_2], etc.\n"
-                "  - Personal hostnames replaced with [HOST_1], [HOST_2], etc.\n"
-                "  - Local network IPs shown as [LOCAL_NET]\n\n"
-                "Tracker names, companies, protocols, and traffic patterns\n"
-                "are preserved for accurate analysis.\n\n"
-                "No personally identifiable information is sent to OpenAI.")
+        self.settings.setValue("ai/privacy_mode", bool(enabled))
+        self.statusBar().showMessage("Privacy Mode ON: names and addresses are replaced before anything is sent"
+                                     if enabled else "Privacy Mode OFF: real names and addresses go to the AI provider")
+        QMessageBox.information(self, "Privacy Mode", (
+            "ON. Before an AI request leaves this computer, VEIL replaces private host names, IP addresses, unusual "
+            "program names, this computer's name and your user name with placeholders. Answers get the real names "
+            "back here.\n\nStill sent: tracker names, well-known company domains, common program names, countries, "
+            "counts, sizes and your own question.\n\n"
+            if enabled else
+            "OFF. AI requests will include the real names of the sites and servers you contacted and your programs.\n\n")
+            + "AI menu > Show What the AI Would Receive shows the exact text.")
 
     def closeEvent(self, event):
         if self.engine.running:

@@ -1,270 +1,116 @@
 # ◆ VEIL — Network Traffic Exposer
 
-### Every connection. Every tracker. Every byte. **Exposed.**
+**See which servers your programs talk to, and which of them are known trackers.**
 
-![Python](https://img.shields.io/badge/Python-3.9%2B-blue)
-![PyQt6](https://img.shields.io/badge/GUI-PyQt6-green)
+![Python](https://img.shields.io/badge/Python-3.10%2B-blue)
 ![License](https://img.shields.io/badge/License-MIT-yellow)
 ![Platform](https://img.shields.io/badge/Platform-Windows%20%7C%20Linux%20%7C%20macOS-lightgrey)
 
-**VEIL** is a real-time network traffic visualization and AI-powered analysis dashboard. It captures every packet leaving your machine, identifies trackers and telemetry, maps connections to a 3D globe, and uses GPT-4.1-nano to generate actionable intelligence about your device's privacy posture.
+![VEIL window](docs/veil.png)
+*The VEIL window, shown with simulated traffic.*
 
-Built by a practitioner. Open-sourced by **NEATLABS™**.
-
----
-
-## Features
-
-**Core Engine**
-- Three-tier packet capture: Scapy → raw sockets → psutil polling (works with or without admin)
-- Aggressive process-to-connection mapping with pre-populated PID cache
-- 67+ built-in tracker/ad network signatures with heuristic detection
-- GeoIP resolution via ip-api.com with async caching
-- Company-level traffic aggregation (Google, Meta, Microsoft, Amazon, etc.)
-- Phone-home detection — identifies apps silently beaconing out
-- Weighted privacy exposure scoring (0–100) with severity awareness and time decay
-
-**Alert Intelligence (10 detection conditions)**
-- Critical tracker detection
-- Unusual port usage to external IPs
-- First connection to new country
-- App connecting to new destination after baseline established
-- Suspicious TLD detection (.tk, .xyz, .ru, etc.)
-- Unencrypted HTTP to external endpoints
-- Large outbound data transfers (>512KB)
-- Exfiltration pattern detection (send >> receive ratio)
-- DNS tunneling detection (abnormally long subdomains)
-- VPS/hosting connections on non-standard ports (potential C2)
-
-**AI Intelligence (Multi-Provider)**
-- **Dual AI engine** — supports both OpenAI (GPT-4.1-nano) and Anthropic (Claude Sonnet 4)
-- Auto-detects provider from API key format (`sk-...` = OpenAI, `sk-ant-...` = Anthropic)
-- Full traffic analysis with threat assessment
-- Tracker intelligence reports with cross-tracking risk analysis
-- Anomaly detection for potential data exfiltration
-- Executive privacy briefs (non-technical audience)
-- Automated firewall rule generation (iptables, hosts file, uBlock Origin)
-- Interactive chat — ask questions about your traffic in natural language
-- **AI chat export** — save analysis results as styled HTML or plain text
-- Auto-analysis mode (configurable interval)
-- **Privacy Translation Layer** — anonymizes IPs/hostnames before sending to AI (toggle in AI menu)
-
-**Visualization**
-- Animated 3D globe with connection arcs, particle streams, ring pulses, and nebula background
-- Pulsing neon privacy gauge with color transitions
-- Real-time bandwidth sparkline with gradient glow
-- Racing bar chart for top-talking applications
-- Protocol donut chart
-- Company traffic aggregation bars
-- Threat level meter with animated fill
-- Packet pulse indicator
-- Connection timeline with bandwidth overlay
-- Destination heatmap with risk scoring
-
-**Data & Export**
-- High-performance connection table (model/view architecture, 5000+ rows)
-- JSON, CSV, and **styled HTML privacy report** export
-- **AI analysis export** — save AI chat results as HTML or TXT from the panel
-- Session snapshots with before/after comparison
-- IP intelligence lookups (reputation, WHOIS, risk scoring)
-
-**Desktop Integration**
-- System tray icon with minimize-to-tray
-- Tray popup notifications for critical/high alerts
-- Adjustable font size (View menu)
-- Privacy mode toggle for AI analysis
+> **If you used VEIL 3.x, please update and do not rely on its old reports.** It labeled ordinary sites such as
+> microsoft.com and reddit.com as trackers, missed real ones, and its globe drew made-up connections.
+> [What was wrong](#what-was-wrong-in-3x).
 
 ---
 
-## Quick Start
+## Quick start
 
 ```bash
-# Clone
 git clone https://github.com/neatlabs-ai/neatlabs-veil.git
 cd neatlabs-veil
-
-# Install dependencies
 pip install -r requirements.txt
-
-# Run (basic — psutil polling, no admin needed)
 python main.py
-
-# Run with full packet capture (needs admin/root)
-sudo python main.py
-
-# Run with AI analysis (OpenAI or Anthropic — auto-detected from key)
-python main.py --key YOUR_API_KEY
 ```
 
-### Windows
-```batch
-run_veil.bat
-```
+Press **START**. For full capture, VEIL needs extra rights:
 
----
+| System | Full capture |
+|---|---|
+| Windows | Install [Npcap](https://npcap.com), then run `run_veil.bat` as administrator |
+| Linux, macOS | `sudo python main.py` |
 
-## Requirements
+Without them, VEIL runs in **limited mode** and a yellow bar says what is missing.
 
-| Package | Required | Purpose |
-|---------|----------|---------|
-| `PyQt6` | **Yes** | GUI framework |
-| `PyQt6-WebEngine` | Recommended | 3D globe visualization |
-| `psutil` | Recommended | Process mapping + fallback capture |
-| `scapy` | Optional | Full packet capture (needs admin) |
-| `openai==0.28` | Optional | OpenAI GPT analysis |
-| `anthropic` | Optional | Anthropic Claude analysis |
+## What you get
+
+- **Known trackers contacted**, with the company, the type, and the program that did it
+- **Trackers hidden behind a site's own name** (CNAME cloaking), when the DNS answer shows it
+- **Hints**, such as a name containing "telemetry". These are listed apart and never counted as trackers
+- **Programs, destinations, companies and DNS queries**, live
+- **Alerts** for things worth a look, once each. They are pointers, not proof
+- **An exposure score and grade**, but only when enough was visible to be fair
+- **Reports** as HTML, JSON and CSV, each stating what VEIL could not see
+
+## How it names a connection
+
+1. The server name in the TLS hello
+2. The DNS answer that gave out the address
+3. A reverse lookup through your own DNS server (can be switched off in the Capture menu)
+
+Matching is on whole domains. `t.co` matches `t.co`, not `reddit.com`.
+
+## What leaves your computer
+
+| What | When | Where it goes |
+|---|---|---|
+| Location lookups | **Off** until you turn them on | ip-api.com, **unencrypted** (its free service has no HTTPS). One entry per internet address you contact |
+| Address lookup | Only when you press LOOKUP | ip-api.com, unencrypted |
+| AI requests | Only with your own key, when you press an AI button or send a question | OpenAI or Anthropic |
+| Reverse name lookups | On, can be switched off | The DNS server your computer already uses |
+
+There is no NEATLABS server. The status bar and every HTML report show how many lookups were sent.
+
+### AI and Privacy Mode
+
+AI is optional. Install the library you use (`pip install "openai>=1.40"` or `pip install "anthropic>=0.30"`), then set
+the key in the AI menu, or in `OPENAI_API_KEY` or `ANTHROPIC_API_KEY`. Set `VEIL_MODEL` to use a different model.
+
+**Privacy Mode is on by default.** It replaces private host names, IP addresses, unusual program names, your computer
+name and your user name with placeholders, on every AI feature, and puts the real names back in the answer on your
+computer. **AI menu > Show What the AI Would Receive** shows the summary before anything is sent.
+
+Still sent with Privacy Mode on: tracker names, well-known company domains, common program names, countries, counts,
+sizes and your question. It lowers what you share. It does not make you anonymous.
+
+## What VEIL cannot do
+
+- **It cannot see everything.** Names can be hidden by encrypted DNS, by Encrypted Client Hello, or because the DNS
+  answer came before VEIL started. Names inside QUIC are not read.
+- **Trackers on a site's own domain**, with no CNAME, look like the site itself.
+- **The tracker list is short** (67 domains). "No known trackers seen" does not mean there are none.
+- **Limited mode** has no packets, no byte counts and few names.
+- **The company list shows who runs the server.** That can be only the hosting company.
+- **It does not block anything** and is not a replacement for a firewall or antivirus.
+- **The score** counts known trackers by severity, the programs that contacted them, the data exchanged, the number of
+  destinations and unencrypted hosts. It is a yardstick, not a measurement of harm.
+- The globe's start point is a fixed spot, not your location.
+
+## What was wrong in 3.x
+
+- Any name *containing* a tracker's letters was flagged. `t.co` is inside `microsoft.com`, `reddit.com` and `target.com`.
+- Names came from reverse lookups only, so a real visit to Google Analytics found no tracker.
+- The globe drew random connections, about one in five marked as trackers, even with capture stopped.
+- Privacy Mode said host names were hidden. Only IPv4 addresses were, and two AI features skipped it entirely.
+- Every address contacted went to ip-api.com unencrypted, by default, while the HTML report said no data was sent.
+- IPv6 was ignored. Limited mode reported zero bytes as if it had measured them.
+- "Is VPN" and "Is Tor" always said No, because nothing checked.
+- The default OpenAI model has since been shut off by OpenAI.
+
+## Tests
 
 ```bash
-# Minimum
-pip install PyQt6 psutil
-
-# Full experience (OpenAI)
-pip install PyQt6 PyQt6-WebEngine psutil scapy openai==0.28
-
-# Full experience (Anthropic)
-pip install PyQt6 PyQt6-WebEngine psutil scapy anthropic
-
-# Both AI providers
-pip install PyQt6 PyQt6-WebEngine psutil scapy openai==0.28 anthropic
+python -m unittest discover -s tests
 ```
 
----
+They run offline on Windows, macOS and Linux for every change.
 
-## Architecture
+## Use it properly
 
-```
-veil/
-├── main.py              # Entry point
-├── core/
-│   ├── sniffer.py       # Packet capture engine (3 modes)
-│   ├── ai_analyzer.py   # GPT-4.1-nano integration
-│   └── ip_intel.py      # IP reputation & WHOIS
-├── ui/
-│   ├── app.py           # Main window (command center)
-│   ├── panels.py        # AI chat, IP intel, timeline, snapshots
-│   ├── widgets.py       # Animated gauges, sparklines, charts
-│   └── styles.py        # Cyberpunk theme
-├── assets/
-│   └── globe.html       # Canvas 3D globe (zero dependencies)
-├── data/
-│   └── trackers.json    # 65+ tracker signatures
-├── requirements.txt
-├── run_veil.bat          # Windows launcher
-└── LICENSE
-```
+Capture traffic only on networks you own or have permission to monitor.
 
----
+## License and credits
 
-## Capture Modes
-
-VEIL automatically detects the best available capture method:
-
-1. **Scapy** (admin/root) — Full packet capture with payload inspection, DNS query logging, and protocol analysis
-2. **Raw Socket** (root, Linux) — IP-level capture without scapy dependency
-3. **psutil Polling** (no admin) — Connection monitoring via OS network tables. No packet data, but maps every connection to its process
-
----
-
-## AI Analysis
-
-VEIL supports two AI providers — set your key and it auto-detects which one:
-
-| Provider | Key Format | Default Model | Install |
-|----------|-----------|---------------|---------|
-| **OpenAI** | `sk-...` | gpt-4.1-nano | `pip install openai==0.28` |
-| **Anthropic** | `sk-ant-...` | claude-sonnet-4 | `pip install anthropic` |
-
-Set your key via:
-- Command line: `python main.py --key sk-your-key`
-- Environment: `export OPENAI_API_KEY=sk-your-key`
-- In-app: AI menu → Set API Key
-
-VEIL auto-detects the provider from your key prefix. All 5 analysis modes and interactive chat work identically with both providers.
-
-**Privacy Mode:** Enable in AI menu to anonymize IPs and hostnames before they reach any external API.
-
----
-
-## Screenshots
-
-The dashboard features a cyberpunk aesthetic with:
-- Dominant cyan (#00f0ff) with magenta, green, and red accents
-- Deep space background (#050510)
-- Monospace typography (Consolas)
-- Animated widgets with breathing glow effects
-- 3D globe with particle streams and ring pulses
-
----
-
-## Contributing
-
-Contributions welcome. VEIL is a single-developer project built from 28+ years of federal cybersecurity experience — but the code is open and the community is invited.
-
-1. Fork the repo
-2. Create a feature branch
-3. Submit a PR with a clear description
-
----
-
-## Disclaimer
-
-VEIL is a **defensive** network monitoring tool for analyzing your own device's traffic. It is designed for privacy awareness, security research, and educational purposes.
-
-- Only capture traffic on networks you own or have permission to monitor
-- Packet capture may require administrator/root privileges
-- AI analysis sends traffic metadata to OpenAI or Anthropic API (if configured). **Enable Privacy Mode** (AI menu) to anonymize IPs and hostnames before they reach any external API.
-- GeoIP lookups use ip-api.com (free tier, rate limited)
-
----
-
-## Changelog
-
-### v3.1.0 — Intelligence Upgrade
-**Core Engine**
-- **10-condition alert system** — new country detection, suspicious TLDs, exfiltration patterns, DNS tunneling, VPS/C2 detection, unencrypted HTTP, large transfers
-- **Weighted privacy score** — severity-aware tracker scoring, HTTP penalty, time decay, exfiltration signal
-- **Aggressive process resolution** — pre-populated PID cache, port-to-PID mapping, 3-tier lookup (dramatically reduces "Unknown" apps)
-
-**AI Engine**
-- **Multi-provider support** — OpenAI (GPT-4.1-nano) and Anthropic (Claude Sonnet 4)
-- Auto-detects provider from API key format (`sk-...` vs `sk-ant-...`)
-- **Privacy Translation Layer** — anonymize IPs/hostnames before AI analysis (toggle in AI menu)
-
-**UI / UX**
-- **Enhanced AI chat readability** — 13px font, 170% line height, proper markdown rendering (headers, bullets, numbered lists, bold)
-- **AI analysis export** — EXPORT button saves chat as styled HTML or plain text
-- **HTML privacy report export** — cyberpunk-styled report with letter grade, opens in browser
-- **System tray** — minimize to tray, tray popup notifications for critical alerts, live score tooltip
-- **High-performance connection table** — QAbstractTableModel replacing QTableWidget, handles 5000+ rows
-- **Adjustable font size** — View menu with 4 size options
-- **Inline globe** — embedded via setHtml() for guaranteed rendering (no file path dependency)
-- **Auto-organize** — flat-folder downloads auto-restructure on first run
-
-### v3.0.0 — Initial Release
-- Three-tier packet capture (Scapy / raw socket / psutil)
-- 67 tracker/ad network signatures
-- GPT-4.1-nano AI analysis (5 modes + interactive chat)
-- 3D globe with connection arcs and particle effects
-- 8 animated cyberpunk widgets
-- Company-level traffic aggregation
-- Phone-home detection
-- IP intelligence lookups
-- JSON/CSV export
-
----
-
-## License
-
-MIT License — see [LICENSE](LICENSE)
-
----
-
-## Credits
-
-**VEIL** is a [NEATLABS™](https://github.com/neatlabs-ai/neatlabs-veil) project — a Veteran-Owned Small Business (VOSB) with 28+ years of federal cybersecurity experience.
-
-Built with Python, PyQt6, Scapy, OpenAI, Anthropic, and HTML5 Canvas.
-
-*Intelligence Technology — Built by Practitioners.*
-
-Copyright © 2025-2026 NEATLABS™ / Security 360, LLC
+MIT, see [LICENSE](LICENSE). Built by [NEATLABS™](https://neatlabs.ai) (Security 360, LLC), a Veteran-Owned Small
+Business.
