@@ -20,6 +20,7 @@ from PyQt6.QtWidgets import (
 from PyQt6.QtCore import Qt, QTimer, pyqtSignal
 from PyQt6.QtGui import QColor, QFont, QTextCursor
 
+from ui import theme
 from ui.styles import Colors
 
 logger = logging.getLogger("veil.panels")
@@ -39,6 +40,7 @@ class AIChatPanel(QFrame):
         self.setProperty("class", "CyberPanel")
         self._ai_analyzer = None
         self._engine = None
+        self._shown = []
         self._chat_history = []  # Store raw text for export
 
         layout = QVBoxLayout(self)
@@ -51,7 +53,7 @@ class AIChatPanel(QFrame):
         header_layout.setContentsMargins(12, 8, 12, 8)
 
         title = QLabel("VEIL AI")
-        title.setStyleSheet(f"font-size: 10px; font-weight: bold; letter-spacing: 3px; "
+        theme.set_style(title, f"font-size: 10px; font-weight: bold; letter-spacing: 3px; "
                            f"color: {Colors.TEXT_MID}; background: transparent;")
         header_layout.addWidget(title)
         header_layout.addStretch()
@@ -60,7 +62,7 @@ class AIChatPanel(QFrame):
         self.export_btn = QPushButton("EXPORT")
         self.export_btn.setFixedHeight(24)
         self.export_btn.setFixedWidth(70)
-        self.export_btn.setStyleSheet(
+        theme.set_style(self.export_btn, 
             f"font-size: 8px; font-weight: bold; letter-spacing: 2px; "
             f"background: rgba(255,0,170,0.08); border: 1px solid rgba(255,0,170,0.3); "
             f"color: {Colors.MAGENTA}; padding: 2px 8px;")
@@ -68,15 +70,15 @@ class AIChatPanel(QFrame):
         header_layout.addWidget(self.export_btn)
 
         self.status_label = QLabel("\u25cf READY")
-        self.status_label.setStyleSheet(f"font-size: 10px; color: {Colors.GREEN}; background: transparent; margin-left: 8px;")
+        theme.set_style(self.status_label, f"font-size: 10px; color: {Colors.GREEN}; background: transparent; margin-left: 8px;")
         header_layout.addWidget(self.status_label)
 
         self.model_label = QLabel("")
-        self.model_label.setStyleSheet(f"font-size: 9px; letter-spacing: 2px; "
+        theme.set_style(self.model_label, f"font-size: 9px; letter-spacing: 2px; "
                                        f"color: {Colors.TEXT_DIM}; background: transparent; margin-left: 12px;")
         header_layout.addWidget(self.model_label)
 
-        header.setStyleSheet(f"border-bottom: 1px solid {Colors.BORDER};")
+        theme.set_style(header, f"border-bottom: 1px solid {Colors.BORDER};")
         layout.addWidget(header)
 
         # Quick action buttons
@@ -91,42 +93,42 @@ class AIChatPanel(QFrame):
         )
 
         self.btn_summary = QPushButton("\u26a1 FULL ANALYSIS")
-        self.btn_summary.setStyleSheet(
+        theme.set_style(self.btn_summary, 
             btn_style_base + f"background: rgba(0,240,255,0.1); border: 1px solid rgba(0,240,255,0.3); color: {Colors.CYAN};")
         self.btn_summary.clicked.connect(self._run_summary)
         actions_layout.addWidget(self.btn_summary)
 
         self.btn_trackers = QPushButton("\U0001f50d TRACKER INTEL")
-        self.btn_trackers.setStyleSheet(
+        theme.set_style(self.btn_trackers, 
             btn_style_base + f"background: rgba(255,51,68,0.08); border: 1px solid rgba(255,51,68,0.3); color: {Colors.RED};")
         self.btn_trackers.clicked.connect(self._run_tracker_intel)
         actions_layout.addWidget(self.btn_trackers)
 
         self.btn_anomalies = QPushButton("\u26a0 ANOMALIES")
-        self.btn_anomalies.setStyleSheet(
+        theme.set_style(self.btn_anomalies, 
             btn_style_base + f"background: rgba(255,136,0,0.08); border: 1px solid rgba(255,136,0,0.3); color: {Colors.ORANGE};")
         self.btn_anomalies.clicked.connect(self._run_anomaly)
         actions_layout.addWidget(self.btn_anomalies)
 
         self.btn_brief = QPushButton("\U0001f4cb EXEC BRIEF")
-        self.btn_brief.setStyleSheet(
+        theme.set_style(self.btn_brief, 
             btn_style_base + f"background: rgba(0,255,102,0.08); border: 1px solid rgba(0,255,102,0.3); color: {Colors.GREEN};")
         self.btn_brief.clicked.connect(self._run_brief)
         actions_layout.addWidget(self.btn_brief)
 
         self.btn_firewall = QPushButton("\U0001f6e1 BLOCK RULES")
-        self.btn_firewall.setStyleSheet(
+        theme.set_style(self.btn_firewall, 
             btn_style_base + f"background: rgba(170,68,255,0.08); border: 1px solid rgba(170,68,255,0.3); color: {Colors.PURPLE};")
         self.btn_firewall.clicked.connect(self._run_firewall)
         actions_layout.addWidget(self.btn_firewall)
 
-        actions_frame.setStyleSheet(f"border-bottom: 1px solid {Colors.BORDER};")
+        theme.set_style(actions_frame, f"border-bottom: 1px solid {Colors.BORDER};")
         layout.addWidget(actions_frame)
 
         # Chat display area — optimized for readability
         self.chat_display = QTextEdit()
         self.chat_display.setReadOnly(True)
-        self.chat_display.setStyleSheet(
+        theme.set_style(self.chat_display, 
             "font-size: 13px; border: none; background: rgba(3,3,12,0.6); "
             "color: rgba(255,255,255,0.9); padding: 16px; "
             "selection-background-color: rgba(0,240,255,0.2); "
@@ -152,7 +154,7 @@ class AIChatPanel(QFrame):
         self.chat_input = QLineEdit()
         self.chat_input.setPlaceholderText("Ask VEIL AI about your network traffic...")
         self.chat_input.setFixedHeight(34)
-        self.chat_input.setStyleSheet(
+        theme.set_style(self.chat_input, 
             f"font-size: 13px; padding: 4px 12px; "
             f"background: rgba(0,240,255,0.04); "
             f"border: 1px solid rgba(0,240,255,0.2); color: #ffffff;"
@@ -163,14 +165,14 @@ class AIChatPanel(QFrame):
         self.send_btn = QPushButton("SEND")
         self.send_btn.setFixedWidth(70)
         self.send_btn.setFixedHeight(34)
-        self.send_btn.setStyleSheet(
+        theme.set_style(self.send_btn, 
             f"font-size: 10px; font-weight: bold; letter-spacing: 2px; "
             f"background: rgba(0,240,255,0.15); border: 1px solid {Colors.CYAN}; "
             f"color: {Colors.CYAN};")
         self.send_btn.clicked.connect(self._send_chat)
         input_layout.addWidget(self.send_btn)
 
-        input_frame.setStyleSheet(f"border-top: 1px solid {Colors.BORDER};")
+        theme.set_style(input_frame, f"border-top: 1px solid {Colors.BORDER};")
         layout.addWidget(input_frame)
 
         # Welcome message
@@ -187,15 +189,26 @@ class AIChatPanel(QFrame):
 
         if ai_analyzer and ai_analyzer.is_available:
             self.status_label.setText("\u25cf READY")
-            self.status_label.setStyleSheet(f"font-size: 10px; color: {Colors.GREEN}; background: transparent;")
+            theme.set_style(self.status_label, f"font-size: 10px; color: {Colors.GREEN}; background: transparent;")
             self.model_label.setText(ai_analyzer.model.upper())
         else:
             self.status_label.setText("\u25cf NO API KEY")
-            self.status_label.setStyleSheet(f"font-size: 10px; color: {Colors.ORANGE}; background: transparent;")
+            theme.set_style(self.status_label, f"font-size: 10px; color: {Colors.ORANGE}; background: transparent;")
             self.model_label.setText("SET KEY IN AI MENU")
 
+    def _show(self, html: str):
+        self._shown.append(html)
+        self._shown = self._shown[-400:]
+        self.chat_display.append(theme.css(html))
+
+    def redraw(self):
+        """Draw the conversation again after a change of look."""
+        self.chat_display.clear()
+        for html in self._shown:
+            self.chat_display.append(theme.css(html))
+
     def _add_system_message(self, text: str):
-        self.chat_display.append(
+        self._show(
             f'<div style="color: {Colors.CYAN}; margin: 12px 0; padding: 10px 14px; '
             f'border-left: 3px solid {Colors.CYAN}; font-family: Consolas, monospace; font-size: 13px;">'
             f'<b style="color: {Colors.CYAN}; font-size: 11px; letter-spacing: 2px;">[ VEIL AI ]</b><br><br>'
@@ -203,7 +216,7 @@ class AIChatPanel(QFrame):
         )
 
     def _add_user_message(self, text: str):
-        self.chat_display.append(
+        self._show(
             f'<div style="color: rgba(255,255,255,0.95); margin: 12px 0; padding: 10px 14px; '
             f'border-left: 3px solid {Colors.GREEN}; font-family: Consolas, monospace; font-size: 13px;">'
             f'<b style="color: {Colors.GREEN}; font-size: 11px; letter-spacing: 2px;">[ YOU ]</b><br><br>{html_lib.escape(text)}</div>'
@@ -281,7 +294,7 @@ class AIChatPanel(QFrame):
         html = "\n".join(html_lines)
 
         model_name = self._ai_analyzer.model.upper() if self._ai_analyzer else ""
-        self.chat_display.append(
+        self._show(
             f'<div style="color: rgba(255,255,255,0.9); margin: 16px 0; padding: 16px; '
             f'background: rgba(0,240,255,0.02); border-left: 3px solid {Colors.MAGENTA}; '
             f'border-radius: 0 4px 4px 0; font-family: Consolas, monospace; '
@@ -354,7 +367,7 @@ class AIChatPanel(QFrame):
                 f'<div class="footer">VEIL &mdash; Network Traffic Exposer &mdash; NEATLABS&trade;</div>'
                 f'</body></html>')
             with open(filepath, "w", encoding="utf-8") as f:
-                f.write(html)
+                f.write(theme.css(html))
 
         self._add_system_message(f"Analysis exported to:\n{filepath}")
 
@@ -367,10 +380,10 @@ class AIChatPanel(QFrame):
         self.btn_firewall.setEnabled(not loading)
         if loading:
             self.status_label.setText("\u25cf ANALYZING...")
-            self.status_label.setStyleSheet(f"font-size: 10px; color: {Colors.YELLOW}; background: transparent;")
+            theme.set_style(self.status_label, f"font-size: 10px; color: {Colors.YELLOW}; background: transparent;")
         else:
             self.status_label.setText("\u25cf READY")
-            self.status_label.setStyleSheet(f"font-size: 10px; color: {Colors.GREEN}; background: transparent;")
+            theme.set_style(self.status_label, f"font-size: 10px; color: {Colors.GREEN}; background: transparent;")
 
     def _check_ready(self) -> bool:
         if not self._ai_analyzer or not self._ai_analyzer.is_available:
@@ -476,11 +489,11 @@ class IPIntelPanel(QFrame):
         header_layout = QHBoxLayout(header)
         header_layout.setContentsMargins(12, 8, 12, 8)
         title = QLabel("ADDRESS LOOKUP")
-        title.setStyleSheet(f"font-size: 10px; font-weight: bold; letter-spacing: 3px; "
+        theme.set_style(title, f"font-size: 10px; font-weight: bold; letter-spacing: 3px; "
                            f"color: {Colors.TEXT_MID}; background: transparent;")
         header_layout.addWidget(title)
         header_layout.addStretch()
-        header.setStyleSheet(f"border-bottom: 1px solid {Colors.BORDER};")
+        theme.set_style(header, f"border-bottom: 1px solid {Colors.BORDER};")
         layout.addWidget(header)
 
         # Lookup bar
@@ -550,12 +563,12 @@ class IPIntelPanel(QFrame):
         self.results_table.setRowCount(len(data))
         for row, (prop, val) in enumerate(data):
             prop_item = QTableWidgetItem(prop)
-            prop_item.setForeground(QColor(Colors.MID_SOLID))
+            theme.paint_item(prop_item, Colors.MID_SOLID)
             val_item = QTableWidgetItem(str(val))
 
             # Color by risk
             if "YES" in str(val) or "critical" in str(val).lower():
-                val_item.setForeground(QColor(Colors.RED))
+                theme.paint_item(val_item, Colors.RED)
 
             self.results_table.setItem(row, 0, prop_item)
             self.results_table.setItem(row, 1, val_item)
@@ -579,20 +592,20 @@ class ConnectionTimeline(QFrame):
         header_layout = QHBoxLayout(header)
         header_layout.setContentsMargins(12, 8, 12, 8)
         title = QLabel("NETWORK TIMELINE")
-        title.setStyleSheet(f"font-size: 10px; font-weight: bold; letter-spacing: 3px; "
+        theme.set_style(title, f"font-size: 10px; font-weight: bold; letter-spacing: 3px; "
                            f"color: {Colors.TEXT_MID}; background: transparent;")
         header_layout.addWidget(title)
         header_layout.addStretch()
         self.time_label = QLabel("")
-        self.time_label.setStyleSheet(f"font-size: 10px; color: {Colors.CYAN}; background: transparent;")
+        theme.set_style(self.time_label, f"font-size: 10px; color: {Colors.CYAN}; background: transparent;")
         header_layout.addWidget(self.time_label)
-        header.setStyleSheet(f"border-bottom: 1px solid {Colors.BORDER};")
+        theme.set_style(header, f"border-bottom: 1px solid {Colors.BORDER};")
         layout.addWidget(header)
 
         self.display = QPlainTextEdit()
         self.display.setReadOnly(True)
         self.display.setMaximumBlockCount(120)
-        self.display.setStyleSheet(
+        theme.set_style(self.display, 
             "font-size: 10px; font-family: 'Courier New', monospace; "
             "border: none; background: transparent; "
             f"color: {Colors.CYAN}; padding: 4px 8px; line-height: 1.2;"
@@ -678,14 +691,14 @@ class DestinationHeatmap(QFrame):
         header_layout = QHBoxLayout(header)
         header_layout.setContentsMargins(12, 8, 12, 8)
         title = QLabel("DESTINATION INTELLIGENCE")
-        title.setStyleSheet(f"font-size: 10px; font-weight: bold; letter-spacing: 3px; "
+        theme.set_style(title, f"font-size: 10px; font-weight: bold; letter-spacing: 3px; "
                            f"color: {Colors.TEXT_MID}; background: transparent;")
         header_layout.addWidget(title)
         header_layout.addStretch()
         self.count_label = QLabel("0")
-        self.count_label.setStyleSheet(f"font-size: 11px; color: {Colors.CYAN}; background: transparent;")
+        theme.set_style(self.count_label, f"font-size: 11px; color: {Colors.CYAN}; background: transparent;")
         header_layout.addWidget(self.count_label)
-        header.setStyleSheet(f"border-bottom: 1px solid {Colors.BORDER};")
+        theme.set_style(header, f"border-bottom: 1px solid {Colors.BORDER};")
         layout.addWidget(header)
 
         self.table = QTableWidget()
@@ -736,9 +749,9 @@ class DestinationHeatmap(QFrame):
             for col, text in enumerate(items):
                 item = QTableWidgetItem(text)
                 if col == 6:  # Risk column
-                    item.setForeground(QColor(risk_color))
+                    theme.paint_item(item, risk_color)
                 elif col == 0:
-                    item.setForeground(QColor("#ffffff"))
+                    theme.paint_item(item, "#ffffff")
                 self.table.setItem(row, col, item)
 
         self.table.setSortingEnabled(True)
@@ -763,7 +776,7 @@ class SessionSnapshotPanel(QFrame):
         header_layout = QHBoxLayout(header)
         header_layout.setContentsMargins(12, 8, 12, 8)
         title = QLabel("SESSION SNAPSHOTS")
-        title.setStyleSheet(f"font-size: 10px; font-weight: bold; letter-spacing: 3px; "
+        theme.set_style(title, f"font-size: 10px; font-weight: bold; letter-spacing: 3px; "
                            f"color: {Colors.TEXT_MID}; background: transparent;")
         header_layout.addWidget(title)
         header_layout.addStretch()
@@ -771,13 +784,13 @@ class SessionSnapshotPanel(QFrame):
         snap_btn = QPushButton("📸 SNAPSHOT")
         snap_btn.setFixedWidth(100)
         snap_btn.setFixedHeight(24)
-        snap_btn.setStyleSheet(
+        theme.set_style(snap_btn, 
             f"font-size: 9px; letter-spacing: 1px; padding: 2px 8px; "
             f"background: rgba(0,240,255,0.08); border: 1px solid rgba(0,240,255,0.2); color: {Colors.CYAN};")
         snap_btn.clicked.connect(self._take_snapshot_manual)
         header_layout.addWidget(snap_btn)
 
-        header.setStyleSheet(f"border-bottom: 1px solid {Colors.BORDER};")
+        theme.set_style(header, f"border-bottom: 1px solid {Colors.BORDER};")
         layout.addWidget(header)
 
         self.table = QTableWidget()
@@ -837,16 +850,16 @@ class SessionSnapshotPanel(QFrame):
         for col, text in enumerate(items):
             item = QTableWidgetItem(text)
             if col == 3 and snap["trackers"] > 0:
-                item.setForeground(QColor(Colors.RED))
+                theme.paint_item(item, Colors.RED)
             elif col == 5:
                 if snap["score"] > 70:
-                    item.setForeground(QColor(Colors.RED))
+                    theme.paint_item(item, Colors.RED)
                 elif snap["score"] > 40:
-                    item.setForeground(QColor(Colors.ORANGE))
+                    theme.paint_item(item, Colors.ORANGE)
                 else:
-                    item.setForeground(QColor(Colors.GREEN))
+                    theme.paint_item(item, Colors.GREEN)
             elif col == 6 and delta > 100:
-                item.setForeground(QColor(Colors.YELLOW))
+                theme.paint_item(item, Colors.YELLOW)
             self.table.setItem(row, col, item)
 
         self.table.scrollToBottom()

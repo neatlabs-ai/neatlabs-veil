@@ -1,4 +1,5 @@
 """
+VEIL base style, written in the dark palette. ui/theme.py makes the light look from it.
 VEIL Cyberpunk Theme — PyQt6 Stylesheet
 NEATLABS™ Intelligence Technology
 """

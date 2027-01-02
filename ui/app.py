@@ -39,6 +39,7 @@ try:
 except ImportError:
     HAS_WEBENGINE = False
 
+from ui import theme
 from ui.styles import CYBERPUNK_STYLESHEET, Colors
 from core.sniffer import SnifferEngine, ConnectionInfo
 from core.ai_analyzer import AIAnalyzer
@@ -66,7 +67,7 @@ class GlowLine(QFrame):
     def __init__(self, color=Colors.CYAN, parent=None):
         super().__init__(parent)
         self.setFixedHeight(1)
-        self.setStyleSheet(f"background: qlineargradient(x1:0,y1:0,x2:1,y2:0,"
+        theme.set_style(self, f"background: qlineargradient(x1:0,y1:0,x2:1,y2:0,"
                           f"stop:0 transparent, stop:0.3 {color}, "
                           f"stop:0.7 {color}, stop:1 transparent);")
 
@@ -78,15 +79,15 @@ class PanelHeader(QFrame):
         layout = QHBoxLayout(self)
         layout.setContentsMargins(12, 8, 12, 8)
         self.title_label = QLabel(title.upper())
-        self.title_label.setStyleSheet(
+        theme.set_style(self.title_label, 
             f"font-size: 10px; font-weight: bold; letter-spacing: 3px; "
             f"color: {Colors.TEXT_MID}; background: transparent;")
         layout.addWidget(self.title_label)
         layout.addStretch()
         self.count_label = QLabel("")
-        self.count_label.setStyleSheet(f"font-size: 11px; color: {Colors.CYAN}; background: transparent;")
+        theme.set_style(self.count_label, f"font-size: 11px; color: {Colors.CYAN}; background: transparent;")
         layout.addWidget(self.count_label)
-        self.setStyleSheet(f"border-bottom: 1px solid {Colors.BORDER}; background: transparent;")
+        theme.set_style(self, f"border-bottom: 1px solid {Colors.BORDER}; background: transparent;")
 
     def set_count(self, text: str):
         self.count_label.setText(text)
@@ -109,7 +110,7 @@ class LiveFeedWidget(QFrame):
         self.text_area = QPlainTextEdit()
         self.text_area.setReadOnly(True)
         self.text_area.setMaximumBlockCount(500)
-        self.text_area.setStyleSheet(
+        theme.set_style(self.text_area, 
             "font-size: 11px; border: none; background: transparent; "
             "color: rgba(0, 240, 255, 0.8); padding: 4px 8px;")
         layout.addWidget(self.text_area)
@@ -160,7 +161,7 @@ class AlertsWidget(QFrame):
         self.text_area = QPlainTextEdit()
         self.text_area.setReadOnly(True)
         self.text_area.setMaximumBlockCount(200)
-        self.text_area.setStyleSheet(
+        theme.set_style(self.text_area, 
             "font-size: 11px; border: none; background: transparent; "
             "color: #ff3344; padding: 4px 8px;")
         layout.addWidget(self.text_area)
@@ -222,7 +223,7 @@ class ConnModel(QAbstractTableModel):
             return self._data[index.row()][index.column()]
         if role == Qt.ItemDataRole.ForegroundRole:
             c = self._colors[index.row()][index.column()]
-            return QColor(c) if c else None
+            return theme.color(c) if c else None
         return None
 
     def headerData(self, section, orientation, role=Qt.ItemDataRole.DisplayRole):
@@ -290,7 +291,7 @@ class ConnectionTable(QFrame):
         self.view.setShowGrid(False)
         self.view.horizontalHeader().setStretchLastSection(True)
         self.view.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
-        for i, w in enumerate([80, 110, 65, 140, 200, 55, 70, 45, 140, 80, 100]):
+        for i, w in enumerate([80, 110, 75, 140, 200, 55, 70, 55, 140, 80, 100]):
             self.view.setColumnWidth(i, w)
         self.view.verticalHeader().setDefaultSectionSize(26)
         layout.addWidget(self.view)
@@ -345,9 +346,9 @@ class AppMonitorTable(QTableWidget):
             ]):
                 item = QTableWidgetItem(text)
                 if col == 4 and app.tracker_hits > 0:
-                    item.setForeground(QColor(Colors.RED))
+                    theme.paint_item(item, Colors.RED)
                 elif col == 0:
-                    item.setForeground(QColor("#ffffff"))
+                    theme.paint_item(item, "#ffffff")
                 self.setItem(row, col, item)
         self.setSortingEnabled(True)
 
@@ -401,7 +402,7 @@ class TrackerPanel(QFrame):
             for r, row in enumerate(rows):
                 for c in range(4):
                     item = QTableWidgetItem(row[c])
-                    item.setForeground(QColor(row[4] if c == 0 else row[5] if c == 3 else Colors.MID_SOLID))
+                    theme.paint_item(item, row[4] if c == 0 else row[5] if c == 3 else Colors.MID_SOLID)
                     self.table.setItem(r, c, item)
         self.header.set_count(f"{len(details)} known")
 
@@ -422,7 +423,7 @@ class DNSLogPanel(QFrame):
         self.text_area = QPlainTextEdit()
         self.text_area.setReadOnly(True)
         self.text_area.setMaximumBlockCount(500)
-        self.text_area.setStyleSheet(
+        theme.set_style(self.text_area, 
             "font-size: 11px; border: none; background: transparent; "
             "color: #aa44ff; padding: 4px 8px;")
         layout.addWidget(self.text_area)
@@ -484,7 +485,7 @@ class PhoneHomePanel(QFrame):
                 (f"{share:.0f}%", color),
             ]):
                 item = QTableWidgetItem(text)
-                item.setForeground(QColor(color))
+                theme.paint_item(item, color)
                 self.table.setItem(row, col, item)
         self.table.setSortingEnabled(True)
         self.header.set_count(f"{len(phone_home_data)} apps")
@@ -507,23 +508,24 @@ class GlobeWidget(QFrame):
         row.setContentsMargins(12, 6, 8, 6)
         self.note = QLabel("")
         self.note.setWordWrap(True)
-        self.note.setStyleSheet(f"color: {Colors.TEXT_MID}; font-size: 11px; background: transparent;")
+        theme.set_style(self.note, f"color: {Colors.TEXT_MID}; font-size: 11px; background: transparent;")
         row.addWidget(self.note, stretch=1)
         self.location_btn = QPushButton("")
         self.location_btn.setFixedSize(190, 34)
-        self.location_btn.setStyleSheet("padding: 2px 6px; min-height: 20px; letter-spacing: 1px;")
+        theme.set_style(self.location_btn, "padding: 2px 6px; min-height: 20px; letter-spacing: 1px;")
         row.addWidget(self.location_btn)
-        bar.setStyleSheet(f"border-bottom: 1px solid {Colors.BORDER};")
+        theme.set_style(bar, f"border-bottom: 1px solid {Colors.BORDER};")
         layout.addWidget(bar)
         if HAS_WEBENGINE:
             self.web_view = QWebEngineView()
-            self.web_view.setStyleSheet("background: #030308;")
+            theme.set_style(self.web_view, "background: #030308;")
             layout.addWidget(self.web_view)
+            self.web_view.loadFinished.connect(lambda _: self.set_look())
             self.web_view.setHtml(self._globe_html(), QUrl("about:blank"))
         else:
             fb = QLabel("3D GLOBE REQUIRES PyQt6-WebEngine\n\npip install PyQt6-WebEngine")
             fb.setAlignment(Qt.AlignmentFlag.AlignCenter)
-            fb.setStyleSheet(f"color: {Colors.TEXT_DIM}; font-size: 14px; padding: 40px;")
+            theme.set_style(fb, f"color: {Colors.TEXT_DIM}; font-size: 14px; padding: 40px;")
             layout.addWidget(fb)
             self.web_view = None
 
@@ -543,6 +545,9 @@ class GlobeWidget(QFrame):
             self.note.setText("The globe is empty until locations are on. Turning them on sends each internet address "
                               "you contact to ip-api.com, unencrypted.")
             self.location_btn.setText("TURN LOCATIONS ON")
+
+    def set_look(self):
+        self._js(f"if(typeof setLook==='function')setLook({'true' if theme.is_light() else 'false'});")
 
     def set_state(self, text: str):
         self._js(f"if(typeof setState==='function')setState({json.dumps(text)});")
@@ -565,7 +570,7 @@ class GlobeWidget(QFrame):
     @staticmethod
     def _globe_html():
         return r'''<!DOCTYPE html><html><head><meta charset="UTF-8">
-<style>*{margin:0;padding:0;box-sizing:border-box;}body{background:#030308;overflow:hidden;height:100vh;width:100vw;cursor:grab;font-family:'Courier New',monospace;}body.dragging{cursor:grabbing;}canvas{display:block;width:100%;height:100%;}</style>
+<style>*{margin:0;padding:0;box-sizing:border-box;}body{background:#030308;overflow:hidden;height:100vh;width:100vw;cursor:grab;font-family:'Courier New',monospace;}body.dragging{cursor:grabbing;}canvas{display:block;width:100%;height:100%;}body.light{background:#fff;}body.light canvas{filter:invert(1) hue-rotate(180deg);}</style>
 </head><body><canvas id="g"></canvas><script>
 var C=document.getElementById('g'),X=C.getContext('2d'),W,H,cx,cy;
 function rz(){W=C.width=window.innerWidth;H=C.height=window.innerHeight;cx=W/2;cy=H/2;iS();iN();}
@@ -621,6 +626,7 @@ C.addEventListener('mouseleave',function(){dr=false;document.body.classList.remo
 function dBg(t){
 var bg=X.createRadialGradient(cx,cy,0,cx,cy,Math.max(W,H)*0.7);
 bg.addColorStop(0,'#080818');bg.addColorStop(0.4,'#050512');bg.addColorStop(0.7,'#030309');bg.addColorStop(1,'#020206');
+if(LT){X.fillStyle='#03080d';X.fillRect(0,0,W,H);return;}
 X.fillStyle=bg;X.fillRect(0,0,W,H);
 nb.forEach(function(n){n.x+=n.dr;if(n.x<-n.r)n.x=W+n.r;if(n.x>W+n.r)n.x=-n.r;
 var g=X.createRadialGradient(n.x,n.y,0,n.x,n.y,n.r);
@@ -698,7 +704,7 @@ X.fillStyle=m.c;X.globalAlpha=dc*0.35;X.shadowColor=m.c;X.shadowBlur=m.tk?12:8;X
 X.globalAlpha=dc*0.8;X.beginPath();X.arc(pp.x,pp.y,sz,0,6.28);X.fill();
 X.fillStyle='#fff';X.globalAlpha=dc*0.4;X.beginPath();X.arc(pp.x,pp.y,sz*0.35,0,6.28);X.fill();X.globalAlpha=1;});}
 
-function dHd(t){var a=0.3+Math.sin(t)*0.05;
+function dHd(t){var a=LT?0.85:0.55+Math.sin(t)*0.05;
 X.strokeStyle='rgba(0,240,255,'+(a*0.5)+')';X.lineWidth=1;
 [[15,50,15,15,50,15],[W-15,H-50,W-15,H-15,W-50,H-15],[W-15,50,W-15,15,W-50,15],[15,H-50,15,H-15,50,H-15]].forEach(function(c){
 X.beginPath();X.moveTo(c[0],c[1]);X.lineTo(c[2],c[3]);X.lineTo(c[4],c[5]);X.stroke();});
@@ -708,7 +714,7 @@ X.fillStyle='rgba(0,255,102,0.5)';X.textAlign='right';X.fillText(ST,W-22,32);X.t
 X.strokeStyle='rgba(0,240,255,'+(0.03+Math.sin(t*0.5)*0.015)+')';X.lineWidth=0.5;X.beginPath();X.moveTo(cx-28,cy);X.lineTo(cx+28,cy);X.stroke();X.beginPath();X.moveTo(cx,cy-28);X.lineTo(cx,cy+28);X.stroke();
 X.fillStyle='rgba(0,240,255,0.005)';for(var y=0;y<H;y+=3)X.fillRect(0,y,W,1);}
 
-var lT=0,ST='IDLE';function setState(s){ST=s;}function resetGlobe(){tA=0;tkA=0;arcs.length=0;dm.length=0;rp.length=0;pt.length=0;}
+var lT=0,ST='IDLE',LT=false;function setLook(v){LT=v;document.body.classList.toggle('light',v);}function setState(s){ST=s;}function resetGlobe(){tA=0;tkA=0;arcs.length=0;dm.length=0;rp.length=0;pt.length=0;}
 function render(ts){requestAnimationFrame(render);var t=ts/1000,dt=Math.min(0.05,t-lT);lT=t;
 if(ar)rY+=0.003;dBg(t);dGl(t);dCn(t);dOr(t);dAr(dt,t);dPt(dt);dRp(dt);dDm(t);dHd(t);
 }
@@ -746,6 +752,8 @@ class VeilMainWindow(QMainWindow):
         # the newest rows are drawn; the counts and tracker list use every packet.
         self._pending = deque(maxlen=300)
         self._ticks = 0
+        self._current_font_size = self.settings.value("view/font_size", 12, type=int)
+        theme.apply(self.settings.value("view/look", theme.DARK), self._current_font_size)
         self.alert_received.connect(self._handle_alert)
 
         # Build UI
@@ -755,25 +763,24 @@ class VeilMainWindow(QMainWindow):
         self._build_status_bar()
 
         # Timers
-        self.update_timer = QTimer()
+        self.update_timer = QTimer(self)
         self.update_timer.timeout.connect(self._update_stats)
         self.update_timer.start(1000)
 
-        self.draw_timer = QTimer()
+        self.draw_timer = QTimer(self)
         self.draw_timer.timeout.connect(self._draw_packets)
         self.draw_timer.start(100)
 
-        self.clock_timer = QTimer()
+        self.clock_timer = QTimer(self)
         self.clock_timer.timeout.connect(self._update_clock)
         self.clock_timer.start(1000)
 
-        self.snapshot_timer = QTimer()
+        self.snapshot_timer = QTimer(self)
         self.snapshot_timer.timeout.connect(self._take_snapshot)
         self.snapshot_timer.start(30000)
 
         self._last_pkt_count = 0
         self._last_tracker_count = 0
-        self._current_font_size = 12
 
         # System tray icon (#5)
         self._setup_tray()
@@ -814,11 +821,15 @@ class VeilMainWindow(QMainWindow):
         self.toggle_globe_action = QAction("Show &Globe", self, checkable=True, checked=True)
         self.toggle_globe_action.triggered.connect(lambda c: self.globe.setVisible(c))
         view_menu.addAction(self.toggle_globe_action)
+        self.look_action = QAction("&Light Look", self, checkable=True, checked=theme.is_light())
+        self.look_action.setShortcut("Ctrl+L")
+        self.look_action.triggered.connect(lambda on: self._set_look(theme.LIGHT if on else theme.DARK))
+        view_menu.addAction(self.look_action)
         view_menu.addSeparator()
         font_menu = view_menu.addMenu("&Font Size")
         for label, size in [("Small (10px)", 10), ("Medium (12px)", 12),
                             ("Large (14px)", 14), ("Extra Large (16px)", 16)]:
-            fa = QAction(label, self, checkable=True, checked=(size == 12))
+            fa = QAction(label, self, checkable=True, checked=(size == self._current_font_size))
             fa.triggered.connect(lambda checked, s=size: self._set_font_size(s))
             font_menu.addAction(fa)
         self._font_actions = font_menu.actions()
@@ -895,17 +906,17 @@ class VeilMainWindow(QMainWindow):
         toolbar = QToolBar()
         toolbar.setMovable(False)
         toolbar.setFixedHeight(60)
-        toolbar.setStyleSheet(
+        theme.set_style(toolbar, 
             f"QToolBar {{ background: rgba(5,5,16,0.95); "
             f"border-bottom: 1px solid {Colors.BORDER}; padding: 4px 16px; spacing: 12px; }}")
 
         logo = QLabel("  \u25c6 VEIL")
-        logo.setStyleSheet("font-size: 22px; font-weight: 900; letter-spacing: 6px; "
+        theme.set_style(logo, "font-size: 22px; font-weight: 900; letter-spacing: 6px; "
                           "color: #00f0ff; background: transparent; padding-right: 8px;")
         toolbar.addWidget(logo)
 
         subtitle = QLabel("NETWORK TRAFFIC EXPOSER  ")
-        subtitle.setStyleSheet(f"font-size: 9px; letter-spacing: 3px; "
+        theme.set_style(subtitle, f"font-size: 9px; letter-spacing: 3px; "
                               f"color: {Colors.TEXT_DIM}; background: transparent;")
         toolbar.addWidget(subtitle)
 
@@ -921,21 +932,21 @@ class VeilMainWindow(QMainWindow):
         self.start_btn.setObjectName("startBtn")
         self.start_btn.clicked.connect(self.start_capture)
         self.start_btn.setFixedSize(110, 40)
-        self.start_btn.setStyleSheet("padding: 2px 10px; min-height: 20px;")
+        theme.set_style(self.start_btn, "padding: 2px 10px; min-height: 20px;")
         toolbar.addWidget(self.start_btn)
 
         self.stop_btn = QPushButton("\u25a0 STOP")
         self.stop_btn.setObjectName("stopBtn")
         self.stop_btn.clicked.connect(self.stop_capture)
         self.stop_btn.setFixedSize(100, 40)
-        self.stop_btn.setStyleSheet("padding: 2px 10px; min-height: 20px;")
+        theme.set_style(self.stop_btn, "padding: 2px 10px; min-height: 20px;")
         self.stop_btn.setEnabled(False)
         toolbar.addWidget(self.stop_btn)
 
         toolbar.addSeparator()
 
         filter_label = QLabel("  FILTER: ")
-        filter_label.setStyleSheet(f"color: {Colors.TEXT_DIM}; font-size: 10px; "
+        theme.set_style(filter_label, f"color: {Colors.TEXT_DIM}; font-size: 10px; "
                                    f"letter-spacing: 2px; background: transparent;")
         toolbar.addWidget(filter_label)
 
@@ -947,26 +958,34 @@ class VeilMainWindow(QMainWindow):
 
         spacer = QWidget()
         spacer.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
-        spacer.setStyleSheet("background: transparent;")
+        theme.set_style(spacer, "background: transparent;")
         toolbar.addWidget(spacer)
 
         self.capture_status = QLabel("\u25cf IDLE")
-        self.capture_status.setStyleSheet(f"color: {Colors.TEXT_DIM}; font-size: 11px; "
+        theme.set_style(self.capture_status, f"color: {Colors.TEXT_DIM}; font-size: 11px; "
                                           f"font-weight: bold; background: transparent; padding-right: 8px;")
         toolbar.addWidget(self.capture_status)
 
         self.mode_label = QLabel("MODE: NOT STARTED")
-        self.mode_label.setStyleSheet(f"color: {Colors.TEXT_DIM}; font-size: 9px; "
+        theme.set_style(self.mode_label, f"color: {Colors.TEXT_DIM}; font-size: 9px; "
                                       f"letter-spacing: 2px; background: transparent; padding-right: 16px;")
         toolbar.addWidget(self.mode_label)
 
+        self.look_btn = QPushButton("")
+        self.look_btn.setFixedSize(92, 32)
+        self.look_btn.setToolTip("Switch between the light and dark look (Ctrl+L)")
+        theme.set_style(self.look_btn, "padding: 0px 6px; min-height: 20px; letter-spacing: 1px;")
+        self.look_btn.clicked.connect(lambda: self._set_look(theme.DARK if theme.is_light() else theme.LIGHT))
+        self.look_btn.setText("\u263e DARK" if theme.is_light() else "\u2600 LIGHT")
+        toolbar.addWidget(self.look_btn)
+
         v_label = QLabel(f"v{__version__}  ")
-        v_label.setStyleSheet(f"font-size: 9px; letter-spacing: 2px; "
+        theme.set_style(v_label, f"font-size: 9px; letter-spacing: 2px; "
                              f"color: {Colors.TEXT_DIM}; background: transparent;")
         toolbar.addWidget(v_label)
 
         neatlabs = QLabel("NEATLABS  ")
-        neatlabs.setStyleSheet(f"font-size: 9px; letter-spacing: 3px; "
+        theme.set_style(neatlabs, f"font-size: 9px; letter-spacing: 3px; "
                               f"color: {Colors.TEXT_DIM}; background: transparent;")
         toolbar.addWidget(neatlabs)
 
@@ -1001,7 +1020,7 @@ class VeilMainWindow(QMainWindow):
         # Says plainly what VEIL cannot see right now
         self.limit_bar = QLabel("")
         self.limit_bar.setWordWrap(True)
-        self.limit_bar.setStyleSheet("color: #ffcc66; background: rgba(255,187,51,0.08); font-size: 12px; "
+        theme.set_style(self.limit_bar, "color: #ffcc66; background: rgba(255,187,51,0.08); font-size: 12px; "
                                      "border-left: 3px solid #ffbb33; padding: 6px 12px;")
         self.limit_bar.setVisible(False)
         left_col.addWidget(self.limit_bar)
@@ -1108,7 +1127,7 @@ class VeilMainWindow(QMainWindow):
 
         # Quick action buttons
         ai_btn = QPushButton("AI ANALYZE")
-        ai_btn.setStyleSheet(
+        theme.set_style(ai_btn, 
             f"font-size: 10px; font-weight: bold; letter-spacing: 2px; "
             f"background: rgba(255,0,170,0.1); border: 1px solid rgba(255,0,170,0.4); "
             f"color: {Colors.MAGENTA}; padding: 8px; min-height: 28px;")
@@ -1123,7 +1142,7 @@ class VeilMainWindow(QMainWindow):
         sidebar_widget = QWidget()
         sidebar_widget.setLayout(sidebar)
         sidebar.setContentsMargins(0, 0, 4, 0)
-        sidebar_widget.setStyleSheet("background: transparent;")
+        theme.set_style(sidebar_widget, "background: transparent;")
         side = QScrollArea()              # scrolls on short screens instead of squashing the gauges
         side.setWidget(sidebar_widget)
         side.setWidgetResizable(True)
@@ -1139,16 +1158,16 @@ class VeilMainWindow(QMainWindow):
     def _build_status_bar(self):
         self.statusBar().showMessage(f"VEIL {__version__} Ready — Press START to begin capture")
         self.uptime_label = QLabel("UPTIME: 00:00:00")
-        self.uptime_label.setStyleSheet(f"color: {Colors.TEXT_DIM}; padding-right: 16px;")
+        theme.set_style(self.uptime_label, f"color: {Colors.TEXT_DIM}; padding-right: 16px;")
         self.statusBar().addPermanentWidget(self.uptime_label)
         self.mode_status = QLabel("CAPTURE: NOT STARTED")
-        self.mode_status.setStyleSheet(f"color: {Colors.TEXT_DIM}; padding-right: 16px;")
+        theme.set_style(self.mode_status, f"color: {Colors.TEXT_DIM}; padding-right: 16px;")
         self.statusBar().addPermanentWidget(self.mode_status)
         self.geo_cache = QLabel("SENT TO IP-API: 0")
-        self.geo_cache.setStyleSheet(f"color: {Colors.TEXT_DIM}; padding-right: 16px;")
+        theme.set_style(self.geo_cache, f"color: {Colors.TEXT_DIM}; padding-right: 16px;")
         self.statusBar().addPermanentWidget(self.geo_cache)
         self.clock_label = QLabel("")
-        self.clock_label.setStyleSheet(f"color: {Colors.CYAN}; font-weight: bold; padding-right: 8px;")
+        theme.set_style(self.clock_label, f"color: {Colors.CYAN}; font-weight: bold; padding-right: 8px;")
         self.statusBar().addPermanentWidget(self.clock_label)
 
     # ---- Engine Callbacks (thread-safe) ----
@@ -1285,7 +1304,7 @@ class VeilMainWindow(QMainWindow):
         self.stop_btn.setEnabled(True)
         self.globe.set_state("WATCHING")
         self.capture_status.setText("\u25cf WATCHING")
-        self.capture_status.setStyleSheet("color: #00ff66; font-size: 11px; "
+        theme.set_style(self.capture_status, "color: #00ff66; font-size: 11px; "
                                           "font-weight: bold; background: transparent; padding-right: 8px;")
         self.statusBar().showMessage("Capture started...")
 
@@ -1296,7 +1315,7 @@ class VeilMainWindow(QMainWindow):
         self.start_btn.setEnabled(True)
         self.stop_btn.setEnabled(False)
         self.capture_status.setText("\u25cf STOPPED")
-        self.capture_status.setStyleSheet(f"color: {Colors.RED}; font-size: 11px; "
+        theme.set_style(self.capture_status, f"color: {Colors.RED}; font-size: 11px; "
                                           f"font-weight: bold; background: transparent; padding-right: 8px;")
         self.statusBar().showMessage("Capture stopped")
 
@@ -1443,7 +1462,7 @@ class VeilMainWindow(QMainWindow):
             self.setWindowIcon(icon)
 
             tray_menu = QMenu()
-            tray_menu.setStyleSheet("QMenu{background:#0a0a1a;color:#00f0ff;border:1px solid rgba(0,240,255,0.2);}"
+            theme.set_style(tray_menu, "QMenu{background:#0a0a1a;color:#00f0ff;border:1px solid rgba(0,240,255,0.2);}"
                                    "QMenu::item{padding:6px 20px;}QMenu::item:selected{background:rgba(0,240,255,0.1);}")
             show_action = QAction("Show VEIL", self)
             show_action.triggered.connect(self._tray_show)
@@ -1516,7 +1535,7 @@ class VeilMainWindow(QMainWindow):
             "HTML Files (*.html)")
         if filepath:
             try:
-                html = self.ai_analyzer.generate_html_report(self.engine)
+                html = theme.css(self.ai_analyzer.generate_html_report(self.engine))
                 with open(filepath, "w", encoding="utf-8") as f:
                     f.write(html)
                 self.statusBar().showMessage(f"HTML report exported to {filepath}")
@@ -1536,18 +1555,25 @@ class VeilMainWindow(QMainWindow):
         self._current_font_size = size
         app = QApplication.instance()
         if app:
-            # Update base stylesheet with new size
-            from ui.styles import CYBERPUNK_STYLESHEET
-            adjusted = CYBERPUNK_STYLESHEET.replace("font-size: 12px", f"font-size: {size}px")
-            adjusted = adjusted.replace("font-size: 11px", f"font-size: {max(9, size - 1)}px")
-            adjusted = adjusted.replace("font-size: 10px", f"font-size: {max(8, size - 2)}px")
-            app.setStyleSheet(adjusted)
+            theme.apply(theme.mode(), size)
+        self.settings.setValue("view/font_size", size)
         # Update font action checkmarks
         sizes = [10, 12, 14, 16]
         if hasattr(self, '_font_actions'):
             for i, action in enumerate(self._font_actions):
                 action.setChecked(sizes[i] == size)
         self.statusBar().showMessage(f"Font size set to {size}px")
+
+    # ---- Light and dark ----
+    def _set_look(self, name: str):
+        """Change the look on the spot. Capture carries on and nothing is lost."""
+        theme.apply(name, self._current_font_size)
+        self.settings.setValue("view/look", theme.mode())
+        self.look_action.setChecked(theme.is_light())
+        self.look_btn.setText("\u263e DARK" if theme.is_light() else "\u2600 LIGHT")
+        self.ai_chat.redraw()
+        self.globe.set_look()
+        self.conn_table.model.layoutChanged.emit()
 
     # ---- Privacy Mode Toggle ----
     def _toggle_privacy_mode(self, enabled):

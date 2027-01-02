@@ -15,6 +15,7 @@ from PyQt6.QtGui import (
     QRadialGradient, QPainterPath, QConicalGradient,
 )
 
+from ui import theme
 from ui.styles import Colors
 
 
@@ -41,7 +42,7 @@ class AnimatedPrivacyGauge(QWidget):
         self._phase = 0.0
         self._particles = []
 
-        self._timer = QTimer()
+        self._timer = QTimer(self)
         self._timer.timeout.connect(self._tick)
         self._timer.start(33)  # ~30 fps
 
@@ -72,16 +73,16 @@ class AnimatedPrivacyGauge(QWidget):
 
     def _score_color(self, score: float) -> QColor:
         if score < 25:
-            return QColor(0, 255, 102)
+            return theme.color(0, 255, 102)
         elif score < 50:
             t = (score - 25) / 25
             return QColor(int(255 * t), int(255 - 17 * t), int(102 - 102 * t))
         elif score < 75:
             t = (score - 50) / 25
-            return QColor(255, int(238 - 102 * t), 0)
+            return theme.color(255, int(238 - 102 * t), 0)
         else:
             t = (score - 75) / 25
-            return QColor(255, int(136 - 85 * t), int(68 * t))
+            return theme.color(255, int(136 - 85 * t), int(68 * t))
 
     def paintEvent(self, event):
         painter = QPainter(self)
@@ -90,42 +91,42 @@ class AnimatedPrivacyGauge(QWidget):
         cx, cy = w / 2, h / 2
         radius = min(w, h) * 0.38
         score = self._display_score
-        color = self._score_color(score) if self._graded else QColor(136, 154, 170)
+        color = self._score_color(score) if self._graded else theme.color(136, 154, 170)
 
         # Background
-        painter.fillRect(0, 0, w, h, QColor(5, 5, 16))
+        painter.fillRect(0, 0, w, h, theme.canvas())
 
         # Breathing glow
         breath = 0.3 + math.sin(self._phase) * 0.08
         glow = QRadialGradient(cx, cy, radius * 1.4)
-        gc = QColor(color)
+        gc = theme.color(color)
         gc.setAlphaF(breath * 0.15)
         glow.setColorAt(0, gc)
-        glow.setColorAt(0.6, QColor(0, 0, 0, 0))
-        glow.setColorAt(1, QColor(0, 0, 0, 0))
+        glow.setColorAt(0.6, theme.color(0, 0, 0, 0))
+        glow.setColorAt(1, theme.color(0, 0, 0, 0))
         painter.setBrush(QBrush(glow))
         painter.setPen(Qt.PenStyle.NoPen)
         painter.drawEllipse(QPointF(cx, cy), radius * 1.4, radius * 1.4)
 
         # Track ring (dim)
-        painter.setPen(QPen(QColor(255, 255, 255, 15), 10, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+        painter.setPen(QPen(theme.color(255, 255, 255, 15), 10, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
         painter.drawArc(QRectF(cx - radius, cy - radius, radius * 2, radius * 2), 225 * 16, -270 * 16)
 
         # Score arc
         arc_span = (score / 100) * 270 if self._graded else 0
-        pen_color = QColor(color)
+        pen_color = theme.color(color)
         pen_color.setAlphaF(0.8 + math.sin(self._phase * 1.5) * 0.15)
         painter.setPen(QPen(pen_color, 10, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
         painter.drawArc(QRectF(cx - radius, cy - radius, radius * 2, radius * 2), 225 * 16, int(-arc_span * 16))
 
         # Outer glow arc
-        glow_color = QColor(color)
+        glow_color = theme.color(color)
         glow_color.setAlphaF(0.15 + math.sin(self._phase * 1.5) * 0.08)
         painter.setPen(QPen(glow_color, 16, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
         painter.drawArc(QRectF(cx - radius, cy - radius, radius * 2, radius * 2), 225 * 16, int(-arc_span * 16))
 
         # Tick marks
-        painter.setPen(QPen(QColor(255, 255, 255, 30), 1))
+        painter.setPen(QPen(theme.color(255, 255, 255, 30), 1))
         for i in range(28):
             angle_deg = 225 - (i / 27) * 270
             angle_rad = math.radians(angle_deg)
@@ -143,23 +144,23 @@ class AnimatedPrivacyGauge(QWidget):
             pr = radius + p["r"] * 15
             px = cx + pr * math.cos(angle_rad)
             py = cy - pr * math.sin(angle_rad)
-            pc = QColor(color)
+            pc = theme.color(color)
             pc.setAlphaF(p["life"] * 0.5)
             painter.setPen(Qt.PenStyle.NoPen)
             painter.setBrush(QBrush(pc))
             painter.drawEllipse(QPointF(px, py), p["size"], p["size"])
 
         # Score text
-        painter.setPen(QColor(color))
-        score_font = QFont("Consolas", max(18, int(radius * 0.35)), QFont.Weight.Bold)
+        painter.setPen(theme.color(color))
+        score_font = theme.font("Consolas", max(18, int(radius * 0.35)), QFont.Weight.Bold)
         painter.setFont(score_font)
         painter.drawText(QRectF(0, cy - radius * 0.35, w, radius * 0.5),
                         Qt.AlignmentFlag.AlignCenter, str(int(round(score))) if self._graded else "?")
 
         # Label
-        painter.setPen(QColor(255, 255, 255, 80))
-        label_font = QFont("Consolas", max(7, int(radius * 0.08)))
-        label_font.setLetterSpacing(QFont.SpacingType.AbsoluteSpacing, 3)
+        painter.setPen(theme.color(255, 255, 255, 80))
+        label_font = theme.font("Consolas", max(7, int(radius * 0.08)))
+        label_font.setLetterSpacing(QFont.SpacingType.AbsoluteSpacing, theme.spacing(3))
         painter.setFont(label_font)
         painter.drawText(QRectF(0, cy - radius * 0.55, w, 16),
                         Qt.AlignmentFlag.AlignCenter, "PRIVACY EXPOSURE")
@@ -176,9 +177,9 @@ class AnimatedPrivacyGauge(QWidget):
         else:
             status = "VERY HIGH EXPOSURE"
 
-        painter.setPen(QColor(color))
-        status_font = QFont("Consolas", max(7, int(radius * 0.09)), QFont.Weight.Bold)
-        status_font.setLetterSpacing(QFont.SpacingType.AbsoluteSpacing, 2)
+        painter.setPen(theme.color(color))
+        status_font = theme.font("Consolas", max(7, int(radius * 0.09)), QFont.Weight.Bold)
+        status_font.setLetterSpacing(QFont.SpacingType.AbsoluteSpacing, theme.spacing(2))
         painter.setFont(status_font)
         painter.drawText(QRectF(0, cy + radius * 0.2, w, 20),
                         Qt.AlignmentFlag.AlignCenter, status)
@@ -199,14 +200,14 @@ class SparklineGraph(QWidget):
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
 
         self._label = label
-        self._color = QColor(color)
+        self._color = theme.color(color)
         self._values = []
         self._max_points = max_points
         self._display_text = ""
         self._rolling_max = 1.0
         self._phase = 0.0
 
-        self._timer = QTimer()
+        self._timer = QTimer(self)
         self._timer.timeout.connect(lambda: (self._tick_phase(), self.update()))
         self._timer.start(50)
 
@@ -227,19 +228,19 @@ class SparklineGraph(QWidget):
         painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
         w, h = self.width(), self.height()
 
-        painter.fillRect(0, 0, w, h, QColor(5, 5, 16))
+        painter.fillRect(0, 0, w, h, theme.canvas())
 
         # Header
-        painter.setPen(QColor(255, 255, 255, 80))
-        font = QFont("Consolas", 7)
-        font.setLetterSpacing(QFont.SpacingType.AbsoluteSpacing, 3)
+        painter.setPen(theme.color(255, 255, 255, 80))
+        font = theme.font("Consolas", 7)
+        font.setLetterSpacing(QFont.SpacingType.AbsoluteSpacing, theme.spacing(3))
         painter.setFont(font)
         painter.drawText(QRectF(8, 4, w, 14), Qt.AlignmentFlag.AlignLeft, self._label)
 
         # Value text
         if self._display_text:
-            painter.setPen(self._color)
-            font = QFont("Consolas", 10, QFont.Weight.Bold)
+            painter.setPen(theme.color(self._color))
+            font = theme.font("Consolas", 10, QFont.Weight.Bold)
             painter.setFont(font)
             painter.drawText(QRectF(8, 4, w - 16, 14),
                            Qt.AlignmentFlag.AlignRight, self._display_text)
@@ -277,20 +278,20 @@ class SparklineGraph(QWidget):
 
         # Gradient fill
         grad = QLinearGradient(0, graph_top, 0, graph_bottom)
-        fc = QColor(self._color)
+        fc = theme.color(self._color)
         fc.setAlphaF(0.15 + math.sin(self._phase) * 0.03)
         grad.setColorAt(0, fc)
-        grad.setColorAt(1, QColor(0, 0, 0, 0))
+        grad.setColorAt(1, theme.color(0, 0, 0, 0))
         painter.fillPath(fill_path, QBrush(grad))
 
         # Glow line
-        glow_color = QColor(self._color)
+        glow_color = theme.color(self._color)
         glow_color.setAlphaF(0.2)
         painter.setPen(QPen(glow_color, 4))
         painter.drawPath(path)
 
         # Main line
-        line_color = QColor(self._color)
+        line_color = theme.color(self._color)
         line_color.setAlphaF(0.8)
         painter.setPen(QPen(line_color, 1.5))
         painter.drawPath(path)
@@ -301,7 +302,7 @@ class SparklineGraph(QWidget):
             last_y = graph_bottom - (last_val / self._rolling_max) * graph_h * 0.9
             last_y = max(graph_top, min(graph_bottom, last_y))
             painter.setPen(Qt.PenStyle.NoPen)
-            painter.setBrush(QBrush(self._color))
+            painter.setBrush(QBrush(theme.color(self._color)))
             painter.drawEllipse(QPointF(last_x, last_y), 3, 3)
 
         painter.end()
@@ -321,11 +322,11 @@ class AnimatedStatCard(QWidget):
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
 
         self._label = label
-        self._color = QColor(color)
+        self._color = theme.color(color)
         self._value = "0"
         self._phase = 0.0
 
-        self._timer = QTimer()
+        self._timer = QTimer(self)
         self._timer.timeout.connect(lambda: (self._tick(), self.update()))
         self._timer.start(60)
 
@@ -342,26 +343,26 @@ class AnimatedStatCard(QWidget):
 
         # Background with subtle border pulse
         border_alpha = 0.12 + math.sin(self._phase) * 0.03
-        painter.fillRect(0, 0, w, h, QColor(5, 8, 22))
-        painter.setPen(QPen(QColor(0, 240, 255, int(border_alpha * 255)), 1))
+        painter.fillRect(0, 0, w, h, theme.canvas())
+        painter.setPen(QPen(theme.color(0, 240, 255, int(border_alpha * 255)), 1))
         painter.drawRect(0, 0, w - 1, h - 1)
 
         # Bottom accent line
-        accent = QColor(self._color)
+        accent = theme.color(self._color)
         accent.setAlphaF(0.3 + math.sin(self._phase * 1.2) * 0.1)
         painter.setPen(QPen(accent, 2))
         painter.drawLine(0, h - 1, w, h - 1)
 
         # Label
-        painter.setPen(QColor(255, 255, 255, 100))
-        font = QFont("Consolas", 8)
-        font.setLetterSpacing(QFont.SpacingType.AbsoluteSpacing, 1.5)
+        painter.setPen(theme.color(255, 255, 255, 100))
+        font = theme.font("Consolas", 8)
+        font.setLetterSpacing(QFont.SpacingType.AbsoluteSpacing, theme.spacing(1.5))
         painter.setFont(font)
         painter.drawText(QRectF(12, 8, w - 24, 14), Qt.AlignmentFlag.AlignLeft, self._label.upper())
 
         # Value
-        painter.setPen(self._color)
-        val_font = QFont("Consolas", 22, QFont.Weight.Bold)
+        painter.setPen(theme.color(self._color))
+        val_font = theme.font("Consolas", 22, QFont.Weight.Bold)
         painter.setFont(val_font)
         painter.drawText(QRectF(12, 24, w - 24, 36), Qt.AlignmentFlag.AlignLeft, self._value)
 
@@ -386,7 +387,7 @@ class ThreatMeter(QWidget):
         self._graded = False
         self._phase = 0.0
 
-        self._timer = QTimer()
+        self._timer = QTimer(self)
         self._timer.timeout.connect(self._tick)
         self._timer.start(33)
 
@@ -404,30 +405,30 @@ class ThreatMeter(QWidget):
         painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
         w, h = self.width(), self.height()
 
-        painter.fillRect(0, 0, w, h, QColor(5, 5, 16))
+        painter.fillRect(0, 0, w, h, theme.canvas())
 
         # Header
-        painter.setPen(QColor(255, 255, 255, 80))
-        font = QFont("Consolas", 7)
-        font.setLetterSpacing(QFont.SpacingType.AbsoluteSpacing, 3)
+        painter.setPen(theme.color(255, 255, 255, 80))
+        font = theme.font("Consolas", 7)
+        font.setLetterSpacing(QFont.SpacingType.AbsoluteSpacing, theme.spacing(3))
         painter.setFont(font)
         painter.drawText(QRectF(8, 4, w, 14), Qt.AlignmentFlag.AlignLeft, "EXPOSURE LEVEL")
 
         # Level text
         level_pct = self._display_level * 100
         if not self._graded:
-            label, color = "NOT GRADED", QColor(136, 154, 170)
+            label, color = "NOT GRADED", theme.color(136, 154, 170)
         elif level_pct < 36:
-            label, color = "LOW", QColor(0, 255, 102)
+            label, color = "LOW", theme.color(0, 255, 102)
         elif level_pct < 56:
-            label, color = "MODERATE", QColor(255, 238, 0)
+            label, color = "MODERATE", theme.color(255, 238, 0)
         elif level_pct < 76:
-            label, color = "HIGH", QColor(255, 136, 0)
+            label, color = "HIGH", theme.color(255, 136, 0)
         else:
-            label, color = "CRITICAL", QColor(255, 51, 68)
+            label, color = "CRITICAL", theme.color(255, 51, 68)
 
-        painter.setPen(color)
-        font = QFont("Consolas", 8, QFont.Weight.Bold)
+        painter.setPen(theme.color(color))
+        font = theme.font("Consolas", 8, QFont.Weight.Bold)
         painter.setFont(font)
         painter.drawText(QRectF(8, 4, w - 16, 14), Qt.AlignmentFlag.AlignRight, label)
 
@@ -437,14 +438,14 @@ class ThreatMeter(QWidget):
         margin = 8
         bar_w = w - margin * 2
 
-        painter.fillRect(QRectF(margin, bar_y, bar_w, bar_h), QColor(255, 255, 255, 10))
+        painter.fillRect(QRectF(margin, bar_y, bar_w, bar_h), theme.color(255, 255, 255, 10))
 
         # Animated fill
         fill_w = self._display_level * bar_w if self._graded else 0
         if fill_w > 1:
             grad = QLinearGradient(margin, 0, margin + fill_w, 0)
-            c1 = QColor(0, 255, 102)
-            c2 = QColor(color)
+            c1 = theme.color(0, 255, 102)
+            c2 = theme.color(color)
             c2.setAlphaF(0.7 + math.sin(self._phase * 2) * 0.15)
             grad.setColorAt(0, c1)
             grad.setColorAt(1, c2)
@@ -452,14 +453,14 @@ class ThreatMeter(QWidget):
 
             # Glow at tip
             glow = QRadialGradient(margin + fill_w, bar_y + bar_h / 2, 15)
-            gc = QColor(color)
+            gc = theme.color(color)
             gc.setAlphaF(0.3 + math.sin(self._phase * 2) * 0.1)
             glow.setColorAt(0, gc)
-            glow.setColorAt(1, QColor(0, 0, 0, 0))
+            glow.setColorAt(1, theme.color(0, 0, 0, 0))
             painter.fillRect(QRectF(margin + fill_w - 15, bar_y - 5, 30, bar_h + 10), QBrush(glow))
 
         # Segment lines
-        painter.setPen(QPen(QColor(5, 5, 16), 1))
+        painter.setPen(QPen(theme.color(5, 5, 16), 1))
         for i in range(1, 4):
             x = margin + (i / 4) * bar_w
             painter.drawLine(QPointF(x, bar_y), QPointF(x, bar_y + bar_h))
@@ -485,12 +486,12 @@ class TopTalkersWidget(QWidget):
         self._phase = 0.0
 
         self._bar_colors = [
-            QColor(0, 240, 255), QColor(255, 0, 170), QColor(0, 255, 102),
-            QColor(255, 136, 0), QColor(170, 68, 255), QColor(255, 238, 0),
-            QColor(255, 51, 68), QColor(100, 200, 255),
+            theme.color(0, 240, 255), theme.color(255, 0, 170), theme.color(0, 255, 102),
+            theme.color(255, 136, 0), theme.color(170, 68, 255), theme.color(255, 238, 0),
+            theme.color(255, 51, 68), theme.color(100, 200, 255),
         ]
 
-        self._timer = QTimer()
+        self._timer = QTimer(self)
         self._timer.timeout.connect(self._tick)
         self._timer.start(50)
 
@@ -517,11 +518,11 @@ class TopTalkersWidget(QWidget):
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
         w, h = self.width(), self.height()
-        painter.fillRect(0, 0, w, h, QColor(5, 5, 16))
+        painter.fillRect(0, 0, w, h, theme.canvas())
 
-        painter.setPen(QColor(255, 255, 255, 80))
-        font = QFont("Consolas", 7)
-        font.setLetterSpacing(QFont.SpacingType.AbsoluteSpacing, 3)
+        painter.setPen(theme.color(255, 255, 255, 80))
+        font = theme.font("Consolas", 7)
+        font.setLetterSpacing(QFont.SpacingType.AbsoluteSpacing, theme.spacing(3))
         painter.setFont(font)
         painter.drawText(QRectF(8, 4, w, 14), Qt.AlignmentFlag.AlignLeft, "TOP TALKERS")
 
@@ -530,7 +531,7 @@ class TopTalkersWidget(QWidget):
         gap = 3
         label_w = 90
         margin = 8
-        bar_area_w = w - label_w - margin * 2 - 60
+        bar_area_w = w - label_w - margin * 2 - 82
 
         for i, (name, total_bytes, tracker_hits) in enumerate(self._apps):
             if i >= self._max_bars:
@@ -544,29 +545,29 @@ class TopTalkersWidget(QWidget):
             color = self._bar_colors[i % len(self._bar_colors)]
 
             name_display = name[:12] if len(name) > 12 else name
-            painter.setPen(QColor(255, 255, 255, 170))
-            painter.setFont(QFont("Consolas", 8))
+            painter.setPen(theme.color(255, 255, 255, 170))
+            painter.setFont(theme.font("Consolas", 8))
             painter.drawText(QRectF(margin, y, label_w, bar_h),
                            Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft, name_display)
 
             bar_x = margin + label_w
-            bar_color = QColor(color)
+            bar_color = theme.color(color)
             bar_color.setAlphaF(0.5 + 0.15 * math.sin(self._phase + i * 0.5))
             grad = QLinearGradient(bar_x, 0, bar_x + bar_w, 0)
             grad.setColorAt(0, bar_color)
-            bright = QColor(color)
+            bright = theme.color(color)
             bright.setAlphaF(0.8)
             grad.setColorAt(1, bright)
             painter.fillRect(QRectF(bar_x, y + 2, max(2, bar_w), bar_h - 4), grad)
 
             if tracker_hits > 0:
-                painter.setPen(QColor(255, 51, 68, 200))
-                painter.setFont(QFont("Consolas", 7, QFont.Weight.Bold))
+                painter.setPen(theme.color(255, 51, 68, 200))
+                painter.setFont(theme.font("Consolas", 7, QFont.Weight.Bold))
                 painter.drawText(QRectF(bar_x + bar_w + 4, y, 30, bar_h),
                                Qt.AlignmentFlag.AlignVCenter, f"!{tracker_hits}")
 
-            painter.setPen(color)
-            painter.setFont(QFont("Consolas", 7))
+            painter.setPen(theme.color(color))
+            painter.setFont(theme.font("Consolas", 7))
             painter.drawText(QRectF(w - 60 - margin, y, 60, bar_h),
                            Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignRight,
                            self._fmt_bytes(total_bytes) if self._measured else f"{total_bytes} conn")
@@ -595,15 +596,15 @@ class CompanyTrafficWidget(QWidget):
         self._phase = 0.0
 
         self._company_colors = {
-            "Google": QColor(66, 133, 244), "Microsoft": QColor(0, 120, 212),
-            "Meta": QColor(24, 119, 242), "Amazon": QColor(255, 153, 0),
-            "Apple": QColor(160, 160, 160), "ByteDance": QColor(255, 0, 80),
-            "Cloudflare": QColor(245, 130, 32), "Adobe": QColor(255, 0, 0),
-            "X Corp": QColor(100, 100, 100), "Netflix": QColor(229, 9, 20),
-            "Akamai": QColor(0, 151, 216), "Spotify": QColor(30, 215, 96),
+            "Google": theme.color(66, 133, 244), "Microsoft": theme.color(0, 120, 212),
+            "Meta": theme.color(24, 119, 242), "Amazon": theme.color(255, 153, 0),
+            "Apple": theme.color(160, 160, 160), "ByteDance": theme.color(255, 0, 80),
+            "Cloudflare": theme.color(245, 130, 32), "Adobe": theme.color(255, 0, 0),
+            "X Corp": theme.color(100, 100, 100), "Netflix": theme.color(229, 9, 20),
+            "Akamai": theme.color(0, 151, 216), "Spotify": theme.color(30, 215, 96),
         }
 
-        self._timer = QTimer()
+        self._timer = QTimer(self)
         self._timer.timeout.connect(lambda: (self._tick(), self.update()))
         self._timer.start(60)
 
@@ -617,17 +618,17 @@ class CompanyTrafficWidget(QWidget):
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
         w, h = self.width(), self.height()
-        painter.fillRect(0, 0, w, h, QColor(5, 5, 16))
+        painter.fillRect(0, 0, w, h, theme.canvas())
 
-        painter.setPen(QColor(255, 255, 255, 80))
-        font = QFont("Consolas", 7)
-        font.setLetterSpacing(QFont.SpacingType.AbsoluteSpacing, 3)
+        painter.setPen(theme.color(255, 255, 255, 80))
+        font = theme.font("Consolas", 7)
+        font.setLetterSpacing(QFont.SpacingType.AbsoluteSpacing, theme.spacing(3))
         painter.setFont(font)
         painter.drawText(QRectF(8, 4, w, 14), Qt.AlignmentFlag.AlignLeft, "BY SERVER OWNER")
 
         if not self._companies:
-            painter.setPen(QColor(255, 255, 255, 40))
-            painter.setFont(QFont("Consolas", 9))
+            painter.setPen(theme.color(255, 255, 255, 40))
+            painter.setFont(theme.font("Consolas", 9))
             painter.drawText(QRectF(0, 0, w, h), Qt.AlignmentFlag.AlignCenter, "Collecting...")
             painter.end()
             return
@@ -647,19 +648,19 @@ class CompanyTrafficWidget(QWidget):
                 break
             frac = data.get(unit, 0) / total
             bar_w = max(2, frac * (w - margin * 2 - 100))
-            color = self._company_colors.get(name, QColor(0, 240, 255))
+            color = self._company_colors.get(name, theme.color(0, 240, 255))
 
-            painter.setPen(QColor(255, 255, 255, 170))
-            painter.setFont(QFont("Consolas", 8))
+            painter.setPen(theme.color(255, 255, 255, 170))
+            painter.setFont(theme.font("Consolas", 8))
             painter.drawText(QRectF(margin, y, 80, bar_h), Qt.AlignmentFlag.AlignVCenter, name[:10])
 
             bx = margin + 82
-            bc = QColor(color)
+            bc = theme.color(color)
             bc.setAlphaF(0.5 + 0.1 * math.sin(self._phase + i))
             painter.fillRect(QRectF(bx, y + 1, bar_w, bar_h - 2), bc)
 
-            painter.setPen(color)
-            painter.setFont(QFont("Consolas", 7))
+            painter.setPen(theme.color(color))
+            painter.setFont(theme.font("Consolas", 7))
             painter.drawText(QRectF(w - 50 - margin, y, 50, bar_h),
                            Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignRight,
                            f"{frac*100:.0f}%")
@@ -677,15 +678,15 @@ class PacketPulse(QWidget):
         super().__init__(parent)
         self.setFixedSize(16, 16)
         self._intensity = 0.0
-        self._color = QColor(0, 240, 255)
+        self._color = theme.color(0, 240, 255)
 
-        self._timer = QTimer()
+        self._timer = QTimer(self)
         self._timer.timeout.connect(self._decay)
         self._timer.start(33)
 
     def pulse(self, is_tracker=False):
         self._intensity = 1.0
-        self._color = QColor(255, 51, 68) if is_tracker else QColor(0, 240, 255)
+        self._color = theme.color(255, 51, 68) if is_tracker else theme.color(0, 240, 255)
 
     def _decay(self):
         if self._intensity > 0:
@@ -697,7 +698,7 @@ class PacketPulse(QWidget):
     def paintEvent(self, event):
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
-        c = QColor(self._color)
+        c = theme.color(self._color)
         c.setAlphaF(self._intensity * 0.8)
         painter.setPen(Qt.PenStyle.NoPen)
         painter.setBrush(QBrush(c))
@@ -721,12 +722,12 @@ class ProtocolDonut(QWidget):
         self._phase = 0.0
 
         self._proto_colors = {
-            "HTTPS": QColor(0, 255, 102), "HTTP": QColor(255, 238, 0),
-            "TCP": QColor(0, 240, 255), "UDP": QColor(170, 68, 255),
-            "DNS": QColor(255, 0, 170), "QUIC": QColor(255, 136, 0),
+            "HTTPS": theme.color(0, 255, 102), "HTTP": theme.color(255, 238, 0),
+            "TCP": theme.color(0, 240, 255), "UDP": theme.color(170, 68, 255),
+            "DNS": theme.color(255, 0, 170), "QUIC": theme.color(255, 136, 0),
         }
 
-        self._timer = QTimer()
+        self._timer = QTimer(self)
         self._timer.timeout.connect(lambda: (self._tick(), self.update()))
         self._timer.start(50)
 
@@ -744,7 +745,7 @@ class ProtocolDonut(QWidget):
         radius = min(w, h) * 0.4
         inner_r = radius * 0.6
 
-        painter.fillRect(0, 0, w, h, QColor(5, 5, 16))
+        painter.fillRect(0, 0, w, h, theme.canvas())
 
         if not self._data:
             painter.end()
@@ -755,8 +756,8 @@ class ProtocolDonut(QWidget):
 
         for proto, count in sorted(self._data.items(), key=lambda x: x[1], reverse=True):
             span = (count / total) * 360 * 16
-            color = self._proto_colors.get(proto, QColor(100, 100, 100))
-            arc_color = QColor(color)
+            color = self._proto_colors.get(proto, theme.color(100, 100, 100))
+            arc_color = theme.color(color)
             arc_color.setAlphaF(0.6 + 0.1 * math.sin(self._phase))
             painter.setPen(Qt.PenStyle.NoPen)
 
@@ -772,10 +773,10 @@ class ProtocolDonut(QWidget):
             painter.drawPath(path)
             start_angle += int(span)
 
-        painter.setPen(QColor(255, 255, 255, 130))
-        painter.setFont(QFont("Consolas", 8, QFont.Weight.Bold))
+        painter.setPen(theme.color(255, 255, 255, 130))
+        painter.setFont(theme.font("Consolas", 8, QFont.Weight.Bold))
         painter.drawText(QRectF(0, cy - 8, w, 16), Qt.AlignmentFlag.AlignCenter, f"{len(self._data)}")
-        painter.setPen(QColor(255, 255, 255, 60))
-        painter.setFont(QFont("Consolas", 6))
+        painter.setPen(theme.color(255, 255, 255, 60))
+        painter.setFont(theme.font("Consolas", 6))
         painter.drawText(QRectF(0, cy + 4, w, 12), Qt.AlignmentFlag.AlignCenter, "PROTOS")
         painter.end()
