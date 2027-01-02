@@ -131,12 +131,13 @@ class Engine(unittest.TestCase):
 
     def test_slow_reverse_lookup_does_not_block(self):
         calls = []
-        e = engine(reverse=lambda ip: (calls.append(ip), time.sleep(0.5), "")[2])
+        e = engine(reverse=lambda ip: (calls.append(ip), time.sleep(0.6), "")[2])
         start = time.time()
         for _ in range(200):
             e._process_connection(out("8.8.4.4"))
-        self.assertLess(time.time() - start, 0.4)
-        time.sleep(0.7)
+            time.sleep(0.001)               # keep asking while the first lookup is still running
+        self.assertLess(time.time() - start, 0.45)
+        time.sleep(1.0)
         e._process_connection(out("8.8.4.4"))
         time.sleep(0.1)
         self.assertEqual(calls, ["8.8.4.4"])         # a failure is remembered
@@ -211,7 +212,8 @@ class Packets(unittest.TestCase):
         self.e = engine()
 
     def feed(self, pkt):
-        conn = self.e.read_packet(self.s.Ether(bytes(self.s.Ether() / pkt)))
+        conn = self.e.read_packet(self.s.Ether(bytes(
+            self.s.Ether(src="02:00:00:00:00:01", dst="02:00:00:00:00:02") / pkt)))
         if conn:
             self.e._process_connection(conn)
         return conn

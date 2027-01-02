@@ -227,6 +227,7 @@ class NameBook:
         self._reverse: "OrderedDict[str, str]" = OrderedDict()   # "" means "asked, no answer"
         self._aliases: "OrderedDict[str, Tuple[str, ...]]" = OrderedDict()
         self._queue: "OrderedDict[str, bool]" = OrderedDict()
+        self._busy = ""                   # the address being looked up right now
         self._wake = threading.Event()
         self._worker: Optional[threading.Thread] = None
         self.reverse_enabled = True
@@ -268,7 +269,7 @@ class NameBook:
             if ip in self._reverse:
                 name = self._reverse[ip]
                 return (name, "reverse") if name else ("", "")
-            if self.reverse_enabled and not is_local_ip(ip) and len(self._queue) < 1000:
+            if self.reverse_enabled and ip != self._busy and not is_local_ip(ip) and len(self._queue) < 1000:
                 self._queue[ip] = True
                 if self._worker is None or not self._worker.is_alive():
                     self._worker = threading.Thread(target=self._work, daemon=True)
@@ -280,6 +281,7 @@ class NameBook:
         while True:
             with self._lock:
                 ip = self._queue.popitem(last=False)[0] if self._queue else None
+                self._busy = ip or ""
                 if ip is None:
                     self._wake.clear()
             if ip is None:
@@ -291,3 +293,4 @@ class NameBook:
                 name = ""
             with self._lock:
                 self._put(self._reverse, ip, "" if is_ip(name) else name)
+                self._busy = ""
