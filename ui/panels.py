@@ -3,6 +3,7 @@ VEIL Advanced UI Panels
 AI Analysis, IP Intelligence, Connection Timeline, Threat Intel, and more.
 """
 
+import html as html_lib
 import time
 import logging
 from datetime import datetime
@@ -25,7 +26,7 @@ logger = logging.getLogger("veil.panels")
 
 
 # ---------------------------------------------------------------------------
-# AI Chat Panel — Interactive GPT-4.1-nano Analysis
+# AI Chat Panel — Interactive Analysis
 # ---------------------------------------------------------------------------
 
 class AIChatPanel(QFrame):
@@ -49,7 +50,7 @@ class AIChatPanel(QFrame):
         header_layout = QHBoxLayout(header)
         header_layout.setContentsMargins(12, 8, 12, 8)
 
-        title = QLabel("VEIL AI \u2014 TRAFFIC INTELLIGENCE")
+        title = QLabel("VEIL AI")
         title.setStyleSheet(f"font-size: 10px; font-weight: bold; letter-spacing: 3px; "
                            f"color: {Colors.TEXT_MID}; background: transparent;")
         header_layout.addWidget(title)
@@ -70,7 +71,7 @@ class AIChatPanel(QFrame):
         self.status_label.setStyleSheet(f"font-size: 10px; color: {Colors.GREEN}; background: transparent; margin-left: 8px;")
         header_layout.addWidget(self.status_label)
 
-        self.model_label = QLabel("GPT-4.1-NANO")
+        self.model_label = QLabel("")
         self.model_label.setStyleSheet(f"font-size: 9px; letter-spacing: 2px; "
                                        f"color: {Colors.TEXT_DIM}; background: transparent; margin-left: 12px;")
         header_layout.addWidget(self.model_label)
@@ -85,8 +86,8 @@ class AIChatPanel(QFrame):
         actions_layout.setSpacing(4)
 
         btn_style_base = (
-            "font-size: 9px; font-weight: bold; letter-spacing: 1px; "
-            "padding: 5px 10px; border-radius: 2px; min-height: 22px; "
+            "font-size: 9px; font-weight: bold; letter-spacing: 0px; "
+            "padding: 5px 4px; border-radius: 2px; min-height: 22px; "
         )
 
         self.btn_summary = QPushButton("\u26a1 FULL ANALYSIS")
@@ -134,7 +135,7 @@ class AIChatPanel(QFrame):
         self.chat_display.setPlaceholderText(
             "VEIL AI is ready. Click an analysis button above or ask a question below.\n\n"
             "Try:\n"
-            "  \u2022 'Which apps are leaking the most data?'\n"
+            "  \u2022 'Which apps contact the most trackers?'\n"
             "  \u2022 'What is Chrome doing on my network?'\n"
             "  \u2022 'Are there any suspicious connections?'\n"
             "  \u2022 'Generate a privacy report'\n"
@@ -174,8 +175,9 @@ class AIChatPanel(QFrame):
 
         # Welcome message
         self._add_system_message(
-            "VEIL AI initialized. I can analyze your network traffic in real-time.\n"
-            "Use the action buttons above for structured analysis, or ask me anything."
+            "Press START at the top left to begin. VEIL works without AI.\n\n"
+            "To use the AI buttons, add your own key: AI menu, Set API Key. Privacy Mode is on by default, and "
+            "AI menu, Show What the AI Would Receive lets you check first."
         )
 
     def set_analyzer(self, ai_analyzer, engine):
@@ -197,14 +199,14 @@ class AIChatPanel(QFrame):
             f'<div style="color: {Colors.CYAN}; margin: 12px 0; padding: 10px 14px; '
             f'border-left: 3px solid {Colors.CYAN}; font-family: Consolas, monospace; font-size: 13px;">'
             f'<b style="color: {Colors.CYAN}; font-size: 11px; letter-spacing: 2px;">[ VEIL AI ]</b><br><br>'
-            f'{text.replace(chr(10), "<br>")}</div>'
+            f'{html_lib.escape(text).replace(chr(10), "<br>")}</div>'
         )
 
     def _add_user_message(self, text: str):
         self.chat_display.append(
             f'<div style="color: rgba(255,255,255,0.95); margin: 12px 0; padding: 10px 14px; '
             f'border-left: 3px solid {Colors.GREEN}; font-family: Consolas, monospace; font-size: 13px;">'
-            f'<b style="color: {Colors.GREEN}; font-size: 11px; letter-spacing: 2px;">[ YOU ]</b><br><br>{text}</div>'
+            f'<b style="color: {Colors.GREEN}; font-size: 11px; letter-spacing: 2px;">[ YOU ]</b><br><br>{html_lib.escape(text)}</div>'
         )
 
     def _add_ai_response(self, text: str):
@@ -215,7 +217,7 @@ class AIChatPanel(QFrame):
         self._chat_history.append({"role": "ai", "text": text, "time": time.time()})
 
         # Enhanced markdown → HTML conversion
-        lines = text.split("\n")
+        lines = html_lib.escape(text).split("\n")
         html_lines = []
         in_list = False
 
@@ -278,7 +280,7 @@ class AIChatPanel(QFrame):
 
         html = "\n".join(html_lines)
 
-        model_name = self._ai_analyzer.model.upper() if self._ai_analyzer else "GPT-4.1-NANO"
+        model_name = self._ai_analyzer.model.upper() if self._ai_analyzer else ""
         self.chat_display.append(
             f'<div style="color: rgba(255,255,255,0.9); margin: 16px 0; padding: 16px; '
             f'background: rgba(0,240,255,0.02); border-left: 3px solid {Colors.MAGENTA}; '
@@ -321,14 +323,15 @@ class AIChatPanel(QFrame):
             entries_html = ""
             for entry in self._chat_history:
                 ts = dt.fromtimestamp(entry["time"]).strftime("%H:%M:%S")
+                safe = html_lib.escape(entry["text"])
                 if entry["role"] == "ai":
                     color = "#ff00aa"
                     label = "VEIL AI"
-                    text = entry["text"].replace("\n", "<br>").replace("## ", "<h3 style='color:#00f0ff;margin:12px 0 6px;'>").replace("- ", "<br>&bull; ")
+                    text = safe.replace("\n", "<br>").replace("## ", "<h3 style='color:#00f0ff;margin:12px 0 6px;'>").replace("- ", "<br>&bull; ")
                 else:
                     color = "#00ff66"
                     label = "YOU"
-                    text = entry["text"].replace("\n", "<br>")
+                    text = safe.replace("\n", "<br>")
                 entries_html += (
                     f'<div style="margin:16px 0;padding:16px;border-left:3px solid {color};'
                     f'background:rgba(255,255,255,0.02);border-radius:0 4px 4px 0;">'
@@ -372,10 +375,9 @@ class AIChatPanel(QFrame):
     def _check_ready(self) -> bool:
         if not self._ai_analyzer or not self._ai_analyzer.is_available:
             self._add_system_message(
-                "\u26a0 OpenAI API key not configured.\n\n"
-                "Set your key via:\n"
+                "\u26a0 The AI features need your own API key (OpenAI or Anthropic).\n\n"
                 "  AI menu \u2192 Set API Key\n\n"
-                "Or: python main.py --key YOUR_KEY"
+                "Everything else in VEIL works without one."
             )
             return False
         if not self._engine or not self._engine.stats.total_packets:
@@ -452,17 +454,6 @@ class AIChatPanel(QFrame):
             self._set_loading(False)
         self._ai_analyzer.generate_firewall_rules(self._engine, callback=on_result)
 
-    def run_app_analysis(self, app_name: str):
-        """Trigger analysis for a specific app (called from app table)."""
-        if not self._check_ready(): return
-        self._add_system_message(f"Analyzing behavior of: {app_name}...")
-        self._set_loading(True)
-
-        def on_result(result):
-            self._add_ai_response(result)
-            self._set_loading(False)
-        self._ai_analyzer.analyze_app_behavior(self._engine, app_name, callback=on_result)
-
 
 # ---------------------------------------------------------------------------
 # IP Intelligence Panel
@@ -484,7 +475,7 @@ class IPIntelPanel(QFrame):
         header = QFrame()
         header_layout = QHBoxLayout(header)
         header_layout.setContentsMargins(12, 8, 12, 8)
-        title = QLabel("IP INTELLIGENCE")
+        title = QLabel("ADDRESS LOOKUP")
         title.setStyleSheet(f"font-size: 10px; font-weight: bold; letter-spacing: 3px; "
                            f"color: {Colors.TEXT_MID}; background: transparent;")
         header_layout.addWidget(title)
@@ -497,7 +488,7 @@ class IPIntelPanel(QFrame):
         lookup_layout = QHBoxLayout(lookup_frame)
         lookup_layout.setContentsMargins(8, 6, 8, 6)
         self.ip_input = QLineEdit()
-        self.ip_input.setPlaceholderText("Enter IP address or hostname...")
+        self.ip_input.setPlaceholderText("IP address. LOOKUP sends it to ip-api.com, unencrypted.")
         self.ip_input.setFixedHeight(30)
         self.ip_input.returnPressed.connect(self._do_lookup)
         lookup_layout.addWidget(self.ip_input)
@@ -521,17 +512,6 @@ class IPIntelPanel(QFrame):
         self.results_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         layout.addWidget(self.results_table)
 
-        # Connection-linked lookups list
-        self.auto_lookups = QPlainTextEdit()
-        self.auto_lookups.setReadOnly(True)
-        self.auto_lookups.setMaximumBlockCount(200)
-        self.auto_lookups.setMaximumHeight(150)
-        self.auto_lookups.setStyleSheet(
-            "font-size: 10px; border: none; background: transparent; "
-            f"color: {Colors.TEXT_MID}; padding: 4px 8px;"
-        )
-        layout.addWidget(self.auto_lookups)
-
     def set_intel(self, ip_intel):
         self._ip_intel = ip_intel
 
@@ -540,55 +520,45 @@ class IPIntelPanel(QFrame):
         if not ip or not self._ip_intel:
             return
 
-        rep = self._ip_intel.lookup(ip)
-        # Give the async lookup a moment, then poll
-        QTimer.singleShot(2500, lambda: self._display_result(ip))
+        self._rep = self._ip_intel.lookup(ip)
+        self._polls = 0
+        self._display_result()
 
-    def _display_result(self, ip: str):
-        if not self._ip_intel:
-            return
-        rep = self._ip_intel.get_cached(ip)
-        if not rep:
-            rep = self._ip_intel.lookup(ip)
-
-        data = [
-            ("IP Address", rep.ip),
-            ("Hostname", rep.hostname or "N/A"),
-            ("Organization", rep.org or "Unknown"),
-            ("ISP", rep.isp or "Unknown"),
-            ("ASN", rep.asn or "Unknown"),
-            ("Country", rep.country or "Unknown"),
-            ("City", rep.city or "Unknown"),
-            ("Is Proxy", "⚠ YES" if rep.is_proxy else "No"),
-            ("Is VPN", "⚠ YES" if rep.is_vpn else "No"),
-            ("Is Tor Exit", "🔴 YES" if rep.is_tor else "No"),
-            ("Is Datacenter", "Yes" if rep.is_datacenter else "No"),
-            ("Risk Score", f"{rep.risk_score}/100"),
-            ("Risk Level", rep.risk_level.upper()),
-        ]
+    def _display_result(self):
+        rep = self._rep
+        if rep.status == "pending":
+            self._polls += 1
+            if self._polls < 25:
+                QTimer.singleShot(300, self._display_result)
+            data = [("IP Address", rep.ip), ("Status", "Looking it up...")]
+        elif rep.status == "failed":
+            data = [("IP Address", rep.ip), ("Status", "No result"), ("Reason", rep.error)]
+        elif rep.status == "local":
+            data = [("IP Address", rep.ip), ("Status", "Private address on your own network. Nothing was sent.")]
+        else:
+            data = [
+                ("IP Address", rep.ip),
+                ("Organization", rep.org or "Unknown"),
+                ("ISP", rep.isp or "Unknown"),
+                ("ASN", rep.asn or "Unknown"),
+                ("Country", rep.country or "Unknown"),
+                ("City", rep.city or "Unknown"),
+                ("Proxy, VPN or Tor", "\u26a0 YES, says ip-api.com" if rep.is_proxy else "Not flagged by ip-api.com"),
+                ("Hosting company", "Yes" if rep.is_datacenter else "Not flagged by ip-api.com"),
+            ]
 
         self.results_table.setRowCount(len(data))
         for row, (prop, val) in enumerate(data):
             prop_item = QTableWidgetItem(prop)
-            prop_item.setForeground(QColor(Colors.TEXT_DIM))
+            prop_item.setForeground(QColor(Colors.MID_SOLID))
             val_item = QTableWidgetItem(str(val))
 
             # Color by risk
             if "YES" in str(val) or "critical" in str(val).lower():
                 val_item.setForeground(QColor(Colors.RED))
-            elif "high" in str(val).lower() or "⚠" in str(val):
-                val_item.setForeground(QColor(Colors.ORANGE))
-            elif rep.risk_level == "low":
-                val_item.setForeground(QColor(Colors.GREEN))
 
             self.results_table.setItem(row, 0, prop_item)
             self.results_table.setItem(row, 1, val_item)
-
-    def log_auto_lookup(self, ip: str, host: str, org: str, risk: str):
-        """Log an automated lookup from packet capture."""
-        ts = datetime.now().strftime("%H:%M:%S")
-        risk_icon = {"low": "🟢", "medium": "🟡", "high": "🟠", "critical": "🔴"}.get(risk, "⚪")
-        self.auto_lookups.appendPlainText(f"[{ts}] {risk_icon} {ip} — {host} ({org}) [{risk.upper()}]")
 
 
 # ---------------------------------------------------------------------------
@@ -721,7 +691,7 @@ class DestinationHeatmap(QFrame):
         self.table = QTableWidget()
         self.table.setColumnCount(7)
         self.table.setHorizontalHeaderLabels(
-            ["Host", "IP", "Bytes", "Packets", "Location", "Org", "Risk"])
+            ["Host", "IP", "Bytes", "Packets", "Location", "Org", "Lookup"])
         self.table.setAlternatingRowColors(True)
         self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
@@ -750,23 +720,16 @@ class DestinationHeatmap(QFrame):
             self.table.insertRow(row)
 
             geo = data.get("geo")
-            loc = f"{geo.city}, {geo.country_code}" if geo and geo.city != "Unknown" else ""
+            loc = f"{geo.city}, {geo.country_code}" if geo and geo.located else ""
             org = geo.org if geo and geo.org != "Unknown" else ""
 
-            # Get risk from IP intel
-            risk = "—"
-            risk_color = Colors.TEXT_DIM
-            if ip_intel and geo:
-                rep = ip_intel.get_cached(geo.ip)
-                if rep:
-                    risk = rep.risk_level.upper()
-                    risk_color = {
-                        "LOW": Colors.GREEN, "MEDIUM": Colors.YELLOW,
-                        "HIGH": Colors.ORANGE, "CRITICAL": Colors.RED,
-                    }.get(risk, Colors.TEXT_DIM)
+            # Only filled in for addresses the user looked up by hand
+            rep = ip_intel.get_cached(data.get("ip", "")) if ip_intel else None
+            risk = rep.label if rep else "—"
+            risk_color = Colors.ORANGE if risk == "PROXY/VPN" else Colors.DIM_SOLID
 
             items = [
-                host, geo.ip if geo else "", f"{data['bytes']/1024:.1f}K",
+                host, data.get("ip", ""), f"{data['bytes']/1024:.1f}K" if data["bytes"] else "—",
                 str(data["packets"]), loc, org, risk
             ]
 
@@ -887,100 +850,3 @@ class SessionSnapshotPanel(QFrame):
             self.table.setItem(row, col, item)
 
         self.table.scrollToBottom()
-
-
-# ---------------------------------------------------------------------------
-# Network Summary Cards
-# ---------------------------------------------------------------------------
-
-class NetworkSummaryCards(QFrame):
-    """High-level summary cards with trend indicators."""
-
-    def __init__(self, parent=None):
-        super().__init__(parent)
-        self.setProperty("class", "CyberPanel")
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(12, 8, 12, 8)
-        layout.setSpacing(6)
-
-        title = QLabel("NETWORK INTELLIGENCE")
-        title.setStyleSheet(f"font-size: 10px; font-weight: bold; letter-spacing: 3px; "
-                           f"color: {Colors.TEXT_MID}; background: transparent; "
-                           f"border-bottom: 1px solid {Colors.BORDER}; padding-bottom: 6px;")
-        layout.addWidget(title)
-
-        self.cards = {}
-        card_defs = [
-            ("data_rate", "DATA RATE", "0 B/s", Colors.CYAN),
-            ("top_app", "TOP APP", "—", Colors.GREEN),
-            ("top_dest", "TOP DEST", "—", Colors.MAGENTA),
-            ("tracker_rate", "TRACKER RATE", "0/min", Colors.RED),
-            ("countries", "COUNTRIES", "0", Colors.YELLOW),
-            ("risk_trend", "RISK TREND", "—", Colors.ORANGE),
-        ]
-
-        for key, label, default, color in card_defs:
-            card = QFrame()
-            card_layout = QHBoxLayout(card)
-            card_layout.setContentsMargins(4, 3, 4, 3)
-
-            lbl = QLabel(label)
-            lbl.setStyleSheet(f"font-size: 9px; color: {Colors.TEXT_DIM}; background: transparent; min-width: 80px;")
-            card_layout.addWidget(lbl)
-
-            val = QLabel(default)
-            val.setStyleSheet(f"font-size: 12px; font-weight: bold; color: {color}; background: transparent;")
-            val.setAlignment(Qt.AlignmentFlag.AlignRight)
-            card_layout.addWidget(val)
-
-            self.cards[key] = val
-            layout.addWidget(card)
-
-    def update_cards(self, engine):
-        """Update all summary cards from engine data."""
-        stats = engine.stats
-
-        # Data rate
-        bw = engine.bandwidth
-        if bw < 1024:
-            self.cards["data_rate"].setText(f"{bw:.0f} B/s")
-        elif bw < 1048576:
-            self.cards["data_rate"].setText(f"{bw/1024:.1f} KB/s")
-        else:
-            self.cards["data_rate"].setText(f"{bw/1048576:.2f} MB/s")
-
-        # Top app
-        top_apps = engine.get_top_apps(1)
-        if top_apps:
-            self.cards["top_app"].setText(top_apps[0].name)
-
-        # Top destination
-        top_dests = engine.get_top_destinations(1)
-        if top_dests:
-            host = top_dests[0][0]
-            if len(host) > 20:
-                host = host[:17] + "..."
-            self.cards["top_dest"].setText(host)
-
-        # Tracker rate
-        elapsed = max(1, time.time() - stats.start_time)
-        tracker_per_min = (len(stats.trackers_found) / elapsed) * 60
-        self.cards["tracker_rate"].setText(f"{tracker_per_min:.1f}/min")
-
-        # Countries
-        self.cards["countries"].setText(str(len(stats.countries)))
-
-        # Risk trend
-        score = stats.privacy_score
-        if score > 75:
-            self.cards["risk_trend"].setText("▲ CRITICAL")
-            self.cards["risk_trend"].setStyleSheet(f"font-size: 12px; font-weight: bold; color: {Colors.RED}; background: transparent;")
-        elif score > 50:
-            self.cards["risk_trend"].setText("▲ HIGH")
-            self.cards["risk_trend"].setStyleSheet(f"font-size: 12px; font-weight: bold; color: {Colors.ORANGE}; background: transparent;")
-        elif score > 25:
-            self.cards["risk_trend"].setText("► MODERATE")
-            self.cards["risk_trend"].setStyleSheet(f"font-size: 12px; font-weight: bold; color: {Colors.YELLOW}; background: transparent;")
-        else:
-            self.cards["risk_trend"].setText("▼ LOW")
-            self.cards["risk_trend"].setStyleSheet(f"font-size: 12px; font-weight: bold; color: {Colors.GREEN}; background: transparent;")

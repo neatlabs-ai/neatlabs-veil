@@ -1,5 +1,5 @@
 """
-VEIL 3.0 Animated Widget Library
+VEIL Animated Widget Library
 Custom-painted PyQt6 widgets with cyberpunk visual effects.
 Pulsing gauges, sparkline graphs, racing bars, threat meters, and more.
 
@@ -37,6 +37,7 @@ class AnimatedPrivacyGauge(QWidget):
         self._score = 0.0
         self._display_score = 0.0
         self._target_score = 0.0
+        self._graded = False
         self._phase = 0.0
         self._particles = []
 
@@ -44,7 +45,8 @@ class AnimatedPrivacyGauge(QWidget):
         self._timer.timeout.connect(self._tick)
         self._timer.start(33)  # ~30 fps
 
-    def set_score(self, score: float):
+    def set_score(self, score: float, graded: bool = True):
+        self._graded = graded
         self._target_score = max(0, min(100, score))
 
     def _tick(self):
@@ -88,7 +90,7 @@ class AnimatedPrivacyGauge(QWidget):
         cx, cy = w / 2, h / 2
         radius = min(w, h) * 0.38
         score = self._display_score
-        color = self._score_color(score)
+        color = self._score_color(score) if self._graded else QColor(136, 154, 170)
 
         # Background
         painter.fillRect(0, 0, w, h, QColor(5, 5, 16))
@@ -110,7 +112,7 @@ class AnimatedPrivacyGauge(QWidget):
         painter.drawArc(QRectF(cx - radius, cy - radius, radius * 2, radius * 2), 225 * 16, -270 * 16)
 
         # Score arc
-        arc_span = (score / 100) * 270
+        arc_span = (score / 100) * 270 if self._graded else 0
         pen_color = QColor(color)
         pen_color.setAlphaF(0.8 + math.sin(self._phase * 1.5) * 0.15)
         painter.setPen(QPen(pen_color, 10, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
@@ -152,7 +154,7 @@ class AnimatedPrivacyGauge(QWidget):
         score_font = QFont("Consolas", max(18, int(radius * 0.35)), QFont.Weight.Bold)
         painter.setFont(score_font)
         painter.drawText(QRectF(0, cy - radius * 0.35, w, radius * 0.5),
-                        Qt.AlignmentFlag.AlignCenter, str(int(score)))
+                        Qt.AlignmentFlag.AlignCenter, str(int(round(score))) if self._graded else "?")
 
         # Label
         painter.setPen(QColor(255, 255, 255, 80))
@@ -163,14 +165,16 @@ class AnimatedPrivacyGauge(QWidget):
                         Qt.AlignmentFlag.AlignCenter, "PRIVACY EXPOSURE")
 
         # Status text
-        if score < 25:
+        if not self._graded:
+            status = "NOT GRADED YET"
+        elif score < 36:
             status = "LOW EXPOSURE"
-        elif score < 50:
+        elif score < 56:
             status = "MODERATE EXPOSURE"
-        elif score < 75:
-            status = "HIGH — TAKE ACTION"
+        elif score < 76:
+            status = "HIGH EXPOSURE"
         else:
-            status = "CRITICAL — BROADCASTING"
+            status = "VERY HIGH EXPOSURE"
 
         painter.setPen(QColor(color))
         status_font = QFont("Consolas", max(7, int(radius * 0.09)), QFont.Weight.Bold)
@@ -379,13 +383,15 @@ class ThreatMeter(QWidget):
 
         self._level = 0.0
         self._display_level = 0.0
+        self._graded = False
         self._phase = 0.0
 
         self._timer = QTimer()
         self._timer.timeout.connect(self._tick)
         self._timer.start(33)
 
-    def set_level(self, level: float):
+    def set_level(self, level: float, graded: bool = True):
+        self._graded = graded
         self._level = max(0, min(1, level))
 
     def _tick(self):
@@ -405,15 +411,17 @@ class ThreatMeter(QWidget):
         font = QFont("Consolas", 7)
         font.setLetterSpacing(QFont.SpacingType.AbsoluteSpacing, 3)
         painter.setFont(font)
-        painter.drawText(QRectF(8, 4, w, 14), Qt.AlignmentFlag.AlignLeft, "THREAT LEVEL")
+        painter.drawText(QRectF(8, 4, w, 14), Qt.AlignmentFlag.AlignLeft, "EXPOSURE LEVEL")
 
         # Level text
         level_pct = self._display_level * 100
-        if level_pct < 25:
+        if not self._graded:
+            label, color = "NOT GRADED", QColor(136, 154, 170)
+        elif level_pct < 36:
             label, color = "LOW", QColor(0, 255, 102)
-        elif level_pct < 50:
+        elif level_pct < 56:
             label, color = "MODERATE", QColor(255, 238, 0)
-        elif level_pct < 75:
+        elif level_pct < 76:
             label, color = "HIGH", QColor(255, 136, 0)
         else:
             label, color = "CRITICAL", QColor(255, 51, 68)
@@ -432,7 +440,7 @@ class ThreatMeter(QWidget):
         painter.fillRect(QRectF(margin, bar_y, bar_w, bar_h), QColor(255, 255, 255, 10))
 
         # Animated fill
-        fill_w = self._display_level * bar_w
+        fill_w = self._display_level * bar_w if self._graded else 0
         if fill_w > 1:
             grad = QLinearGradient(margin, 0, margin + fill_w, 0)
             c1 = QColor(0, 255, 102)
@@ -487,15 +495,11 @@ class TopTalkersWidget(QWidget):
         self._timer.start(50)
 
     def update_data(self, app_stats: dict):
-        sorted_apps = sorted(
-            app_stats.values(),
-            key=lambda a: a.total_bytes_sent + a.total_bytes_recv,
-            reverse=True
-        )[:self._max_bars]
-        self._apps = [
-            (a.name, a.total_bytes_sent + a.total_bytes_recv, a.tracker_hits)
-            for a in sorted_apps
-        ]
+        # Limited mode has no byte counts, so rank by connections there and say so.
+        self._measured = any(a.total_bytes_sent + a.total_bytes_recv for a in app_stats.values())
+        rows = [(a.name, a.total_bytes_sent + a.total_bytes_recv if self._measured else a.packet_count,
+                 len(a.trackers)) for a in app_stats.values()]
+        self._apps = sorted(rows, key=lambda r: r[1], reverse=True)[:self._max_bars]
 
     def _tick(self):
         self._phase += 0.06
@@ -565,7 +569,7 @@ class TopTalkersWidget(QWidget):
             painter.setFont(QFont("Consolas", 7))
             painter.drawText(QRectF(w - 60 - margin, y, 60, bar_h),
                            Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignRight,
-                           self._fmt_bytes(total_bytes))
+                           self._fmt_bytes(total_bytes) if self._measured else f"{total_bytes} conn")
         painter.end()
 
     @staticmethod
@@ -619,7 +623,7 @@ class CompanyTrafficWidget(QWidget):
         font = QFont("Consolas", 7)
         font.setLetterSpacing(QFont.SpacingType.AbsoluteSpacing, 3)
         painter.setFont(font)
-        painter.drawText(QRectF(8, 4, w, 14), Qt.AlignmentFlag.AlignLeft, "DATA BY COMPANY")
+        painter.drawText(QRectF(8, 4, w, 14), Qt.AlignmentFlag.AlignLeft, "BY SERVER OWNER")
 
         if not self._companies:
             painter.setPen(QColor(255, 255, 255, 40))
@@ -628,8 +632,9 @@ class CompanyTrafficWidget(QWidget):
             painter.end()
             return
 
-        sorted_co = sorted(self._companies.items(), key=lambda x: x[1].get("bytes", 0), reverse=True)[:6]
-        total = sum(d.get("bytes", 0) for _, d in sorted_co) or 1
+        unit = "bytes" if any(d.get("bytes") for d in self._companies.values()) else "connections"
+        sorted_co = sorted(self._companies.items(), key=lambda x: x[1].get(unit, 0), reverse=True)[:6]
+        total = sum(d.get(unit, 0) for _, d in sorted_co) or 1
 
         bar_top = 22
         bar_h = 14
@@ -640,7 +645,7 @@ class CompanyTrafficWidget(QWidget):
             y = bar_top + i * (bar_h + gap)
             if y + bar_h > h:
                 break
-            frac = data.get("bytes", 0) / total
+            frac = data.get(unit, 0) / total
             bar_w = max(2, frac * (w - margin * 2 - 100))
             color = self._company_colors.get(name, QColor(0, 240, 255))
 

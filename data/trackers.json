@@ -9,8 +9,6 @@
     "adservice.google.com": {"name": "Google Ad Service", "company": "Google", "category": "Advertising", "severity": "high"},
     "pagead2.googlesyndication.com": {"name": "Google PageAds", "company": "Google", "category": "Advertising", "severity": "high"},
     "firebase-settings.crashlytics.com": {"name": "Firebase Crashlytics", "company": "Google", "category": "Telemetry", "severity": "medium"},
-    "firebaselogging": {"name": "Firebase Logging", "company": "Google", "category": "Telemetry", "severity": "medium"},
-    "facebook.com/tr": {"name": "Facebook Pixel", "company": "Meta", "category": "Tracking", "severity": "critical"},
     "connect.facebook.net": {"name": "Facebook SDK", "company": "Meta", "category": "Tracking", "severity": "high"},
     "graph.facebook.com": {"name": "Facebook Graph API", "company": "Meta", "category": "Analytics", "severity": "high"},
     "pixel.facebook.com": {"name": "Facebook Pixel", "company": "Meta", "category": "Tracking", "severity": "critical"},
@@ -58,7 +56,7 @@
     "adsrvr.org": {"name": "The Trade Desk", "company": "The Trade Desk", "category": "Advertising", "severity": "high"},
     "snap.licdn.com": {"name": "LinkedIn Insight", "company": "Microsoft", "category": "Tracking", "severity": "high"},
     "px.ads.linkedin.com": {"name": "LinkedIn Ads Pixel", "company": "Microsoft", "category": "Advertising", "severity": "high"},
-    "t.co": {"name": "Twitter/X Tracking", "company": "X Corp", "category": "Tracking", "severity": "medium"},
+    "t.co": {"name": "X link shortener (t.co)", "company": "X Corp", "category": "Link tracking", "severity": "medium"},
     "analytics.twitter.com": {"name": "Twitter Analytics", "company": "X Corp", "category": "Analytics", "severity": "high"},
     "cdn.mxpnl.com": {"name": "Mixpanel CDN", "company": "Mixpanel", "category": "Analytics", "severity": "high"},
     "intercom.io": {"name": "Intercom", "company": "Intercom", "category": "Analytics", "severity": "medium"},
@@ -66,16 +64,10 @@
     "branch.io": {"name": "Branch", "company": "Branch", "category": "Attribution", "severity": "high"},
     "adjust.com": {"name": "Adjust", "company": "Adjust", "category": "Attribution", "severity": "high"},
     "appsflyer.com": {"name": "AppsFlyer", "company": "AppsFlyer", "category": "Attribution", "severity": "high"},
-    "kochava.com": {"name": "Kochava", "company": "Kochava", "category": "Attribution", "severity": "high"}
+    "kochava.com": {"name": "Kochava", "company": "Kochava", "category": "Attribution", "severity": "high"},
+    "firebaselogging.googleapis.com": {"name": "Firebase Logging", "company": "Google", "category": "Telemetry", "severity": "medium"},
+    "firebaselogging-pa.googleapis.com": {"name": "Firebase Logging", "company": "Google", "category": "Telemetry", "severity": "medium"}
   },
-  "telemetry_domains": [
-    "telemetry", "diagnostics", "metrics", "analytics", "logging",
-    "crash", "report", "stats", "tracking", "beacon", "heartbeat",
-    "ping", "census", "usage", "feedback", "diagnose"
-  ],
-  "ad_domains": [
-    "adserver", "adservice", "adtrack", "doubleclick", "adsystem",
-    "adnetwork", "adexchange", "adtech", "advertising", "pagead",
-    "sponsor", "banner", "advert", "targeting"
-  ]
+  "telemetry_domains": ["telemetry", "diagnostics", "metrics", "analytics", "tracking", "tracker", "beacon", "heartbeat"],
+  "ad_domains": ["adserver", "adservice", "adtrack", "adsystem", "adnetwork", "adexchange", "adtech", "pagead", "ads"]
 }

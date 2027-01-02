@@ -1,11 +1,10 @@
 #!/usr/bin/env python3
 """
-VEIL 3.0 — Network Traffic Exposer
-Every connection. Every tracker. Every byte. Exposed.
+VEIL — Network Traffic Exposer
+Shows which servers your programs talk to, and which are known trackers.
 
 Usage:
-    python main.py                    # Launch GUI
-    python main.py --key YOUR_KEY     # Launch with OpenAI API key
+    python main.py
 
 NEATLABS™ Intelligence Technology
 Open Source — github.com/neatlabs-ai
@@ -38,11 +37,13 @@ def ensure_project_structure():
         "sniffer.py": "core",
         "ai_analyzer.py": "core",
         "ip_intel.py": "core",
+        "geo.py": "core",
+        "names.py": "core",
+        "version.py": "core",
         "app.py": "ui",
         "panels.py": "ui",
         "widgets.py": "ui",
         "styles.py": "ui",
-        "globe.html": "assets",
         "trackers.json": "data",
     }
 
@@ -59,7 +60,7 @@ def ensure_project_structure():
     print("\n  [SETUP] Organizing files into project structure...")
     import shutil
 
-    for subdir in ["core", "ui", "assets", "data"]:
+    for subdir in ["core", "ui", "data"]:
         os.makedirs(os.path.join(SCRIPT_DIR, subdir), exist_ok=True)
 
     for subdir in ["core", "ui"]:
@@ -83,18 +84,18 @@ def ensure_project_structure():
 
 def main():
     parser = argparse.ArgumentParser(
-        description="VEIL 3.0 — Network Traffic Exposer | NEATLABS",
+        description="VEIL — Network Traffic Exposer | NEATLABS",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="""
 Examples:
   python main.py                    Launch the VEIL dashboard
-  python main.py --key sk-abc123    Launch with OpenAI API key
   python main.py --debug            Enable debug logging
 
+AI key (optional): set OPENAI_API_KEY or ANTHROPIC_API_KEY, or use the AI menu.
 For full packet capture, run as Administrator (Windows) or sudo (Linux/macOS).
         """
     )
-    parser.add_argument("--key", "-k", default="", help="OpenAI API key")
+    parser.add_argument("--key", "-k", default="", help=argparse.SUPPRESS)
     parser.add_argument("--debug", "-d", action="store_true", help="Debug logging")
     args = parser.parse_args()
 
@@ -102,10 +103,13 @@ For full packet capture, run as Administrator (Windows) or sudo (Linux/macOS).
     logging.basicConfig(level=level, format="%(asctime)s [%(name)s] %(levelname)s: %(message)s", datefmt="%H:%M:%S")
     logger = logging.getLogger("veil")
 
-    api_key = args.key or os.environ.get("OPENAI_API_KEY", "")
+    api_key = args.key or os.environ.get("ANTHROPIC_API_KEY", "") or os.environ.get("OPENAI_API_KEY", "")
+    if args.key:
+        logger.warning("--key leaves your API key in the command history and process list. "
+                       "Use the AI menu, or OPENAI_API_KEY / ANTHROPIC_API_KEY, instead.")
 
     logger.info("=" * 60)
-    logger.info("  VEIL 3.0 — Network Traffic Exposer")
+    logger.info("  VEIL — Network Traffic Exposer")
     logger.info("  NEATLABS Intelligence Technology")
     logger.info("=" * 60)
 
@@ -127,17 +131,17 @@ For full packet capture, run as Administrator (Windows) or sudo (Linux/macOS).
     try:
         import scapy; deps.append("scapy (full capture)")
     except ImportError:
-        logger.warning("scapy not found — will use psutil fallback")
+        logger.warning("scapy not found — limited mode only (no packets, few names)")
     try:
         import psutil; deps.append("psutil (process mapping)")
     except ImportError:
         logger.warning("psutil not found")
     try:
-        import openai; deps.append("openai (GPT analysis)")
+        import openai; deps.append("openai (AI, optional)")
     except ImportError:
         pass
     try:
-        import anthropic; deps.append("anthropic (Claude analysis)")
+        import anthropic; deps.append("anthropic (AI, optional)")
     except ImportError:
         pass
     try:
@@ -155,9 +159,8 @@ For full packet capture, run as Administrator (Windows) or sudo (Linux/macOS).
         print("\nFile structure needed:")
         print("  veil/")
         print("  +-- main.py")
-        print("  +-- core/  (sniffer.py, ai_analyzer.py, ip_intel.py)")
+        print("  +-- core/  (sniffer.py, names.py, geo.py, ai_analyzer.py, ip_intel.py, version.py)")
         print("  +-- ui/    (app.py, panels.py, widgets.py, styles.py)")
-        print("  +-- assets/(globe.html)")
         print("  +-- data/  (trackers.json)")
         print("\nTIP: Put all files in ONE folder with main.py and re-run.")
         print("     VEIL will auto-organize them.")
@@ -171,7 +174,7 @@ For full packet capture, run as Administrator (Windows) or sudo (Linux/macOS).
     window = VeilMainWindow(openai_key=api_key)
     window.show()
 
-    logger.info("VEIL 3.0 dashboard launched")
+    logger.info("VEIL dashboard launched")
     sys.exit(app.exec())
 
 
