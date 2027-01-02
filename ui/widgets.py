@@ -42,7 +42,7 @@ class AnimatedPrivacyGauge(QWidget):
         self._phase = 0.0
         self._particles = []
 
-        self._timer = QTimer()
+        self._timer = QTimer(self)
         self._timer.timeout.connect(self._tick)
         self._timer.start(33)  # ~30 fps
 
@@ -207,7 +207,7 @@ class SparklineGraph(QWidget):
         self._rolling_max = 1.0
         self._phase = 0.0
 
-        self._timer = QTimer()
+        self._timer = QTimer(self)
         self._timer.timeout.connect(lambda: (self._tick_phase(), self.update()))
         self._timer.start(50)
 
@@ -326,7 +326,7 @@ class AnimatedStatCard(QWidget):
         self._value = "0"
         self._phase = 0.0
 
-        self._timer = QTimer()
+        self._timer = QTimer(self)
         self._timer.timeout.connect(lambda: (self._tick(), self.update()))
         self._timer.start(60)
 
@@ -387,7 +387,7 @@ class ThreatMeter(QWidget):
         self._graded = False
         self._phase = 0.0
 
-        self._timer = QTimer()
+        self._timer = QTimer(self)
         self._timer.timeout.connect(self._tick)
         self._timer.start(33)
 
@@ -491,7 +491,7 @@ class TopTalkersWidget(QWidget):
             theme.color(255, 51, 68), theme.color(100, 200, 255),
         ]
 
-        self._timer = QTimer()
+        self._timer = QTimer(self)
         self._timer.timeout.connect(self._tick)
         self._timer.start(50)
 
@@ -604,7 +604,7 @@ class CompanyTrafficWidget(QWidget):
             "Akamai": theme.color(0, 151, 216), "Spotify": theme.color(30, 215, 96),
         }
 
-        self._timer = QTimer()
+        self._timer = QTimer(self)
         self._timer.timeout.connect(lambda: (self._tick(), self.update()))
         self._timer.start(60)
 
@@ -680,7 +680,7 @@ class PacketPulse(QWidget):
         self._intensity = 0.0
         self._color = theme.color(0, 240, 255)
 
-        self._timer = QTimer()
+        self._timer = QTimer(self)
         self._timer.timeout.connect(self._decay)
         self._timer.start(33)
 
@@ -727,7 +727,7 @@ class ProtocolDonut(QWidget):
             "DNS": theme.color(255, 0, 170), "QUIC": theme.color(255, 136, 0),
         }
 
-        self._timer = QTimer()
+        self._timer = QTimer(self)
         self._timer.timeout.connect(lambda: (self._tick(), self.update()))
         self._timer.start(50)
 

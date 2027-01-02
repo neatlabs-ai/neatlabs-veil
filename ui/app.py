@@ -763,19 +763,19 @@ class VeilMainWindow(QMainWindow):
         self._build_status_bar()
 
         # Timers
-        self.update_timer = QTimer()
+        self.update_timer = QTimer(self)
         self.update_timer.timeout.connect(self._update_stats)
         self.update_timer.start(1000)
 
-        self.draw_timer = QTimer()
+        self.draw_timer = QTimer(self)
         self.draw_timer.timeout.connect(self._draw_packets)
         self.draw_timer.start(100)
 
-        self.clock_timer = QTimer()
+        self.clock_timer = QTimer(self)
         self.clock_timer.timeout.connect(self._update_clock)
         self.clock_timer.start(1000)
 
-        self.snapshot_timer = QTimer()
+        self.snapshot_timer = QTimer(self)
         self.snapshot_timer.timeout.connect(self._take_snapshot)
         self.snapshot_timer.start(30000)
 
