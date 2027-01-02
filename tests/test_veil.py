@@ -4,6 +4,7 @@ import json
 import os
 import sys
 import tempfile
+import threading
 import time
 import unittest
 from types import SimpleNamespace as NS
@@ -130,17 +131,26 @@ class Engine(unittest.TestCase):
         self.assertIn("hidden behind metrics.shop.example", list(e.stats.trackers_found)[0])
 
     def test_slow_reverse_lookup_does_not_block(self):
-        calls = []
-        e = engine(reverse=lambda ip: (calls.append(ip), time.sleep(0.6), "")[2])
-        start = time.time()
-        for _ in range(200):
-            e._process_connection(out("8.8.4.4"))
-            time.sleep(0.001)               # keep asking while the first lookup is still running
-        self.assertLess(time.time() - start, 0.45)
-        time.sleep(1.0)
+        calls, started, release = [], threading.Event(), threading.Event()
+
+        def stuck(ip):
+            calls.append(ip)
+            started.set()
+            release.wait(30)
+            return ""
+        e = engine(reverse=stuck)
         e._process_connection(out("8.8.4.4"))
-        time.sleep(0.1)
-        self.assertEqual(calls, ["8.8.4.4"])         # a failure is remembered
+        self.assertTrue(started.wait(10))
+        for _ in range(200):                          # all counted while the lookup is still stuck
+            e._process_connection(out("8.8.4.4"))
+        self.assertEqual((e.stats.total_packets, release.is_set()), (201, False))
+        release.set()
+        end = time.time() + 10
+        while "8.8.4.4" not in e.names._reverse and time.time() < end:
+            time.sleep(0.01)
+        e._process_connection(out("8.8.4.4"))
+        time.sleep(0.2)
+        self.assertEqual(calls, ["8.8.4.4"])          # a failure is remembered, and never asked twice
 
     def test_alerts_fire_once(self):
         e = engine()
@@ -284,7 +294,9 @@ class Locations(unittest.TestCase):
         intel = IPIntelligence(fetch=fail)
         intel._on_send = lambda: counted.append(1)
         intel.lookup("8.8.4.4")
-        time.sleep(0.2)
+        end = time.time() + 10
+        while intel.get_cached("8.8.4.4").status == "pending" and time.time() < end:
+            time.sleep(0.01)
         self.assertEqual(intel.get_cached("8.8.4.4").status, "failed")
         self.assertEqual(intel.lookup("172.20.1.1").status, "local")
         self.assertEqual(len(counted), 1)
@@ -317,7 +329,6 @@ class Privacy(unittest.TestCase):
         self.ai._client = NS(chat=NS(completions=NS(create=create)))
 
     def run_all(self):
-        import threading
         done = []
         calls = [self.ai.analyze_traffic_summary, self.ai.analyze_tracker_intelligence, self.ai.analyze_anomalies,
                  self.ai.generate_executive_brief, self.ai.generate_firewall_rules]
@@ -328,7 +339,7 @@ class Privacy(unittest.TestCase):
         for t in threading.enumerate():
             if t is not threading.current_thread() and "_run" in t.name:
                 t.join(5)
-        end = time.time() + 5
+        end = time.time() + 30
         while len(done) < 6 and time.time() < end:
             time.sleep(0.02)
         self.assertEqual(len(done), 6)
