@@ -80,8 +80,8 @@ Built by a practitioner. Open-sourced by **NEATLABS™**.
 
 ```bash
 # Clone
-git clone https://github.com/neatlabs-ai/veil.git
-cd veil
+git clone https://github.com/neatlabs-ai/neatlabs-veil.git
+cd neatlabs-veil
 
 # Install dependencies
 pip install -r requirements.txt
