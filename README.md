@@ -112,5 +112,5 @@ Capture traffic only on networks you own or have permission to monitor.
 
 ## License and credits
 
-MIT, see [LICENSE](LICENSE). Built by [NEATLABS™](https://neatlabs.ai), a Security 360, LLC company and Veteran-Owned
-Small Business.
+MIT, see [LICENSE](LICENSE). Built by [NEATLABS™](https://neatlabs.ai) (Security 360, LLC), a Veteran-Owned Small
+Business.
