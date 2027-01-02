@@ -12,8 +12,9 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 try:
     from PyQt6.QtCore import QSettings
-    from PyQt6.QtWidgets import QApplication
+    from PyQt6.QtWidgets import QApplication, QWidget
     import ui.app as app_module
+    from ui import theme
 except ImportError as e:
     raise unittest.SkipTest(f"PyQt6 not available: {e}")
 
@@ -41,6 +42,8 @@ class Window(unittest.TestCase):
 
     def tearDown(self):
         self.w.close()
+        self.w.deleteLater()
+        self.app.sendPostedEvents(None, 52)       # 52 is DeferredDelete: really remove the window
         self.app.processEvents()
         self.dir.cleanup()
 
@@ -107,6 +110,61 @@ class Window(unittest.TestCase):
         self.w.ai_chat._add_user_message("<img src=x>")
         self.w.ai_chat._add_ai_response("## <b>hi</b>\n- **x** <img src=y>")
         self.assertIn("<img src=y>", self.w.ai_chat.chat_display.toPlainText())
+
+
+class Look(Window):
+    """Every window test again in the light look, plus tests of the look itself."""
+    def setUp(self):
+        super().setUp()
+        self.w._set_look("light")
+
+    def tearDown(self):
+        super().tearDown()
+        theme.apply("dark")
+
+    def test_switch_keeps_the_session(self):
+        e = self.w.engine
+        for _ in range(20):
+            e._process_connection(out("8.8.4.4"))
+        self.drive()
+        self.w.ai_chat._add_user_message("hello there")
+        before = (e.stats.total_packets, self.w.conn_table.model.rowCount(), self.w.ai_chat.chat_display.toPlainText())
+        for name in ("dark", "light", "dark", "light"):
+            self.w._set_look(name)
+            self.drive()
+        after = (e.stats.total_packets, self.w.conn_table.model.rowCount(), self.w.ai_chat.chat_display.toPlainText())
+        self.assertEqual(before, after)
+
+    def test_look_is_remembered(self):
+        again = app_module.VeilMainWindow(settings=self.w.settings)
+        self.assertTrue(theme.is_light())
+        self.assertIn("DARK", again.look_btn.text())
+        again.close()
+
+    def test_dark_comes_back_exactly(self):
+        sheets = {}
+        for name in ("dark", "light", "dark"):
+            self.w._set_look(name)
+            sheets.setdefault(name, []).append([w.styleSheet() for w in self.w.findChildren(QWidget)])
+        self.assertEqual(*sheets["dark"])
+        self.assertNotEqual(sheets["dark"][0], sheets["light"][0])
+
+    def test_light_text_reads_on_white(self):
+        sheets = [app_module.theme.app_stylesheet()] + [w.styleSheet() for w in self.w.findChildren(QWidget)]
+        found = 0
+        for sheet in sheets:
+            for value in re.findall(r"(?<![-\w])color:\s*(#[0-9a-f]{6})", sheet):
+                rgb = tuple(int(value[i:i + 2], 16) for i in (1, 3, 5))
+                if rgb == (255, 255, 255):          # white on the green START button
+                    continue
+                found += 1
+                self.assertGreaterEqual(theme.contrast(rgb, (255, 255, 255)), 4.5, value)
+        self.assertGreater(found, 50)
+
+    def test_no_neon_left(self):
+        for w in self.w.findChildren(QWidget):
+            for neon in ("#00f0ff", "#00ff66", "#ffee00", "#050510"):
+                self.assertNotIn(neon, w.styleSheet())
 
 
 if __name__ == "__main__":

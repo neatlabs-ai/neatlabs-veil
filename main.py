@@ -44,6 +44,7 @@ def ensure_project_structure():
         "panels.py": "ui",
         "widgets.py": "ui",
         "styles.py": "ui",
+        "theme.py": "ui",
         "trackers.json": "data",
     }
 
@@ -160,7 +161,7 @@ For full packet capture, run as Administrator (Windows) or sudo (Linux/macOS).
         print("  veil/")
         print("  +-- main.py")
         print("  +-- core/  (sniffer.py, names.py, geo.py, ai_analyzer.py, ip_intel.py, version.py)")
-        print("  +-- ui/    (app.py, panels.py, widgets.py, styles.py)")
+        print("  +-- ui/    (app.py, panels.py, widgets.py, styles.py, theme.py)")
         print("  +-- data/  (trackers.json)")
         print("\nTIP: Put all files in ONE folder with main.py and re-run.")
         print("     VEIL will auto-organize them.")

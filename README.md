@@ -6,8 +6,10 @@
 ![License](https://img.shields.io/badge/License-MIT-yellow)
 ![Platform](https://img.shields.io/badge/Platform-Windows%20%7C%20Linux%20%7C%20macOS-lightgrey)
 
-![VEIL window](docs/veil.png)
-*The VEIL window, shown with simulated traffic.*
+![VEIL, light look](docs/veil-light.png)
+
+![VEIL, dark look](docs/veil.png)
+*The same window in its light and dark looks, shown with simulated traffic.*
 
 > **If you used VEIL 3.x, please update and do not rely on its old reports.** It labeled ordinary sites such as
 > microsoft.com and reddit.com as trackers, missed real ones, and its globe drew made-up connections.
@@ -41,6 +43,8 @@ Without them, VEIL runs in **limited mode** and a yellow bar says what is missin
 - **Programs, destinations, companies and DNS queries**, live
 - **Alerts** for things worth a look, once each. They are pointers, not proof
 - **An exposure score and grade**, but only when enough was visible to be fair
+- **A light and a dark look.** Switch with the button at the top right or Ctrl+L. VEIL remembers your choice, and HTML
+  reports match it
 - **Reports** as HTML, JSON and CSV, each stating what VEIL could not see
 
 ## How it names a connection
